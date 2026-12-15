@@ -71,6 +71,7 @@ function FileTreePage() {
   const [message, setMessage] = useState("");
   const mounted = useRef(true);
   const request = useRef(0);
+  const tabBar = useRef<HTMLDivElement>(null);
 
   const setClip = (value: Clip | null) => { savedClip = value; setClipState(value); };
 
@@ -260,21 +261,27 @@ function FileTreePage() {
         {listing && <div style={{ opacity: .7, whiteSpace: "nowrap" }}>{t.free(formatBytes(listing.free))}</div>}
       </div>
       <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "4px 0 8px" }}>
-        <DialogButton style={smallButton} disabled={!folder.path.length} onClick={() => back?.()}>
-          <FaArrowUp /> {t.up}</DialogButton>
+        {folder.path.length > 0 && <DialogButton style={smallButton} onClick={() => back?.()}>
+          <FaArrowUp /> {t.up}</DialogButton>}
         <DialogButton style={smallButton} onClick={event => chooseView(event.currentTarget ?? undefined)}>
           <FaEye /> {t.views.label}: {t.views[mode]}</DialogButton>
         <DialogButton style={smallButton} onClick={newFolder}><FaFolderPlus /> {t.newFolder}</DialogButton>
         <DialogButton style={smallButton} onClick={newText}><FaFileMedical /> {t.newTextFile}</DialogButton>
-        {clip && <DialogButton style={smallButton} disabled={running} onClick={paste}>
-          <FaPaste /> {t.pasteHere(clip.names.length)}</DialogButton>}
-        {clip && <DialogButton style={smallButton} onClick={() => { setClip(null); setMessage(""); }}>
-          <FaTimes /> {t.cancelPaste}</DialogButton>}
-        {selected.length > 0 && <DialogButton style={smallButton} onClick={() => setSelected([])}>
-          <FaCheckSquare /> {t.clearSelection(selected.length)}</DialogButton>}
       </Focusable>
-      {transfer && running && <TransferBar transfer={transfer} />}
-      {message && <Notice text={message} />}
+      {/* Always the same height: buttons or messages appearing here must not move the files
+          under the focus ring. */}
+      <Focusable style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 56, margin: "0 0 6px" }}>
+        {transfer && running ? <div style={{ flex: 1 }}><TransferBar transfer={transfer} /></div> : <>
+          {clip && <DialogButton style={smallButton} onClick={paste}>
+            <FaPaste /> {t.pasteHere(clip.names.length)}</DialogButton>}
+          {clip && <DialogButton style={smallButton} onClick={() => { setClip(null); setMessage(""); }}>
+            <FaTimes /> {t.cancelPaste}</DialogButton>}
+          {selected.length > 0 && <DialogButton style={smallButton} onClick={() => setSelected([])}>
+            <FaCheckSquare /> {t.clearSelection(selected.length)}</DialogButton>}
+          {message && <div style={{ flex: 1, minWidth: 0, fontSize: 14, opacity: .85, overflow: "hidden",
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{message}</div>}
+        </>}
+      </Focusable>
       {!listing && !message && <div style={{ opacity: .7, padding: 12 }}>{t.loading}</div>}
       {listing && !entries.length && <div style={{ opacity: .7, padding: 12 }}>{t.empty}</div>}
       <EntryView mode={mode} folder={folder} entries={entries} selected={selected}
@@ -285,7 +292,7 @@ function FileTreePage() {
 
   const current = isFolderView(view) ? view.place : "trash" in view ? "trash" : null;
   const tabs = "editor" in view || "viewer" in view ? null
-    : <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+    : <Focusable ref={tabBar} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {PLACES.map(key => {
         const Icon = PLACE_ICONS[key];
         return <DialogButton key={key} style={{ ...smallButton, opacity: current === key ? 1 : .75,
@@ -307,6 +314,7 @@ function FileTreePage() {
     if (!step || !current) return;
     const next = TABS[(TABS.indexOf(current) + step + TABS.length) % TABS.length];
     go(next === "trash" ? { trash: true } : { place: next, path: [] });
+    (tabBar.current?.children[TABS.indexOf(next)] as HTMLElement | undefined)?.focus();
   };
   return <div style={{ marginTop: 40, height: "calc(100% - 40px)", overflowY: "auto", padding: "8px 24px 40px",
     boxSizing: "border-box" }}>

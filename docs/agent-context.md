@@ -23,6 +23,10 @@
 - Un estado de transferencia trae `"error": null`: `isFailure` solo acepta `{error: string}` sin `state`
   (0.2.0 lo tomaba como error, no limpiaba «Pegar aquí» ni recargaba la carpeta).
 
+- El anillo de foco de Steam no se mueve si la página cambia de alto sin cambiar el foco: los botones
+  que aparecen y desaparecen (pegar, quitar selección, avisos, progreso) van en una fila de alto fijo.
+- «Subir» solo aparece dentro de una subcarpeta. L1/R1 mueven también el foco a la pestaña nueva (`focus()`).
+
 ## Pendiente de validar en una Steam Deck
 
 - 0.2.1: que B no salga de la página sin preguntar (se usa `stopPropagation`), que «Guardar y cerrar»
