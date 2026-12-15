@@ -19,7 +19,14 @@
 - Sin librería de imágenes en el Python de Decky: la miniatura la dibuja el panel (canvas) y el backend la guarda.
 - Vistas por carpeta: Descargas, Documentos y Música en detalles; Imágenes en iconos medianos.
 
+- Botones de Steam: `onOptionsButton` es **Y**; ☰ es `onMenuButton`. Las opciones usan los dos.
+- Un estado de transferencia trae `"error": null`: `isFailure` solo acepta `{error: string}` sin `state`
+  (0.2.0 lo tomaba como error, no limpiaba «Pegar aquí» ni recargaba la carpeta).
+
 ## Pendiente de validar en una Steam Deck
+
+- 0.2.1: que B no salga de la página sin preguntar (se usa `stopPropagation`), que «Guardar y cerrar»
+  guarde (ahora avisa con una notificación si guardó o por qué no) y que ☰ abra las opciones.
 
 - Que Intro y Retroceso del teclado de Steam lleguen al editor (si no, el menú ☰ cubre insertar y borrar líneas).
 - Que B suba de carpeta / cierre el editor y el visor sin salir de FileTree.

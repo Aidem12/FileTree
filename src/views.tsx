@@ -60,6 +60,7 @@ function Rows({ entries, selected, onActivate, onOptions, onToggle, details }: H
           icon={<Icon color={entry.kind === "folder" ? "#ffc875" : undefined} />}
           onActivate={event => onActivate(entry, event?.target ?? undefined)}
           onOptionsButton={event => onOptions(entry, event.target ?? undefined)}
+          onMenuButton={event => onOptions(entry, event.target ?? undefined)}
           onSecondaryButton={() => onToggle(entry)} {...legend(isSelected)}>
           <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
             {details && column(90, typeName(entry))}
@@ -104,6 +105,7 @@ function Tiles({ folder, entries, selected, onActivate, onOptions, onToggle, siz
               background: isSelected ? "rgba(26, 159, 255, 0.18)" : undefined }}
             onActivate={event => onActivate(entry, event?.target ?? undefined)}
             onOptionsButton={event => onOptions(entry, event.target ?? undefined)}
+          onMenuButton={event => onOptions(entry, event.target ?? undefined)}
             onSecondaryButton={() => onToggle(entry)} {...legend(isSelected)}>
             <div style={{ height: tile.picture, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {isImage(entry)

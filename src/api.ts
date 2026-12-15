@@ -52,7 +52,8 @@ export const storeThumbnail = callable<[PlaceKey, string[], string, string], { o
   "store_thumbnail");
 
 export const isFailure = (value: unknown): value is Failure =>
-  typeof value === "object" && value !== null && "error" in value;
+  typeof value === "object" && value !== null && !("state" in value)
+  && typeof (value as { error?: unknown }).error === "string";
 
 // A rejected call (backend restarted, socket closed) is shown like a backend error.
 export const settle = <T,>(work: Promise<T>): Promise<T | Failure> =>

@@ -34,10 +34,10 @@ No Desktop Mode or terminal needed.
 | Button | Action |
 | --- | --- |
 | A | Open a folder, an image (viewer) or a text file (editor) |
-| ☰ (Options) | Options: copy, move, rename, move to Trash |
-| X / Y (secondary) | Select or unselect the item |
-| B | Up one folder, or close the editor / viewer; at the top it leaves FileTree |
-| L1 / R1 | Previous / next picture in the viewer |
+| Y or ☰ | Options: copy, move, rename, move to Trash; in the editor, line options |
+| X | Select or unselect the item |
+| B | Up one folder, or close the editor / viewer; at the top it asks before leaving FileTree |
+| L1 / R1 | Switch between Downloads, Documents, Pictures, Music and Trash; in the viewer, previous / next picture |
 
 To copy or move, pick **Copy** or **Move**, open the destination folder and press **Paste here**.
 

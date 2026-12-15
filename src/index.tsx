@@ -1,6 +1,6 @@
 import { addEventListener, definePlugin, removeEventListener, routerHook, toaster } from "@decky/api";
 import {
-  ButtonItem, ConfirmModal, DialogButton, Field, Focusable, Menu, MenuItem, Navigation, PanelSection,
+  ButtonItem, ConfirmModal, DialogButton, Field, Focusable, GamepadEvent, Menu, MenuItem, Navigation, PanelSection,
   PanelSectionRow, ProgressBarWithInfo, showContextMenu, showModal, staticClasses,
 } from "@decky/ui";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -23,6 +23,10 @@ import { EntryView } from "./views";
 const ROUTE = "/filetree";
 const PLACES: PlaceKey[] = ["downloads", "documents", "pictures", "music"];
 const VIEW_MODES: ViewMode[] = ["list", "details", "small", "medium", "large"];
+// L1 / R1 go through the tabs in this order.
+const TABS: (PlaceKey | "trash")[] = [...PLACES, "trash"];
+const BUMPER_LEFT = 5;
+const BUMPER_RIGHT = 6;
 
 type View = Folder | { trash: true } | { editor: FileRef; back: Folder }
   | { viewer: Folder; names: string[]; index: number };
@@ -170,6 +174,7 @@ function FileTreePage() {
             description={`${t.trashPage.from(entry.from)} · ${entry.deleted.replace("T", " ")}`}
             onActivate={event => trashMenu(entry, event?.target ?? undefined)}
             onOptionsButton={event => trashMenu(entry, event.target ?? undefined)}
+            onMenuButton={event => trashMenu(entry, event.target ?? undefined)}
             onOptionsActionDescription={t.hints.options}>
             {entry.restorable ? <FaTrashRestore style={{ opacity: .6 }} /> : null}
           </Field>;
@@ -292,11 +297,23 @@ function FileTreePage() {
         onClick={() => go({ trash: true })}><FaTrash /> {t.trash}</DialogButton>
     </Focusable>;
 
-  // B goes up a folder; at the top of a place it leaves FileTree as usual.
+  // B goes up a folder; at the top of a place or in the Trash it asks before leaving FileTree.
+  // The editor and the viewer handle B themselves.
+  const leave = () => showModal(<ConfirmModal strTitle={t.exitTitle} strDescription={t.exitBody}
+    strOKButtonText={t.exit} strCancelButtonText={t.cancel} onOK={() => Navigation.NavigateBack()} />);
+  const cancel = tabs ? back ?? leave : undefined;
+  const switchTab = (event: GamepadEvent) => {
+    const step = event.detail.button === BUMPER_LEFT ? -1 : event.detail.button === BUMPER_RIGHT ? 1 : 0;
+    if (!step || !current) return;
+    const next = TABS[(TABS.indexOf(current) + step + TABS.length) % TABS.length];
+    go(next === "trash" ? { trash: true } : { place: next, path: [] });
+  };
   return <div style={{ marginTop: 40, height: "calc(100% - 40px)", overflowY: "auto", padding: "8px 24px 40px",
     boxSizing: "border-box" }}>
     <style>{FOCUS_CSS}</style>
-    <Focusable onCancelButton={back} onCancelActionDescription={back ? t.up : undefined}>
+    <Focusable onCancelButton={cancel && (event => { event.stopPropagation(); cancel(); })}
+      onCancelActionDescription={cancel ? (back ? t.up : t.exit) : undefined}
+      onButtonDown={tabs ? switchTab : undefined}>
       {tabs}
       {body}
     </Focusable>

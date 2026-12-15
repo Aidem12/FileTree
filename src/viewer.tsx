@@ -62,7 +62,7 @@ export function Viewer({ folder, names: initialNames, start, onClose }: {
     }} />);
 
   if (!name) return null;
-  return <Focusable onCancelButton={onClose} onCancelActionDescription={t.viewer.close}
+  return <Focusable onCancelButton={event => { event.stopPropagation(); onClose(); }} onCancelActionDescription={t.viewer.close}
     onButtonDown={event => {
       if (event.detail.button === BUMPER_LEFT) go(-1);
       if (event.detail.button === BUMPER_RIGHT) go(1);

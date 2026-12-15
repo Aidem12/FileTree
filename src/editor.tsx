@@ -1,3 +1,4 @@
+import { toaster } from "@decky/api";
 import { ConfirmModal, DialogButton, Focusable, Menu, MenuItem, TextField, showContextMenu, showModal } from "@decky/ui";
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { FaChevronLeft, FaChevronRight, FaPlus, FaSave, FaSearch, FaTimes, FaUndo } from "react-icons/fa";
@@ -83,8 +84,12 @@ export function Editor({ file, onClose }: { file: FileRef; onClose: () => void }
   const show = (index: number) => setPage(Math.floor(index / PAGE));
 
   const save = async (base: string | null = version): Promise<boolean> => {
-    const result = await settle(writeText(file.place, file.path, file.name, lines, format, base));
+    // Always the newest text, also when called from a dialog opened before the last change.
+    const text = state.current.lines ?? lines;
+    const kind = state.current.format ?? format;
+    const result = await settle(writeText(file.place, file.path, file.name, text, kind, base));
     if (isFailure(result)) {
+      toaster.toast({ title: t.editor.saveFailed(file.name), body: errorText(result.error, result.name || file.name) });
       if (result.error === "changed") {
         showModal(<ConfirmModal strTitle={t.editor.changedTitle} strDescription={t.editor.changedBody}
           strOKButtonText={t.editor.overwrite} strMiddleButtonText={t.editor.reload} strCancelButtonText={t.cancel}
@@ -99,6 +104,7 @@ export function Editor({ file, onClose }: { file: FileRef; onClose: () => void }
     state.current.dirty = false;   // closing right after saving must not keep a draft
     drafts.delete(key);
     setMessage(t.editor.saved);
+    toaster.toast({ title: t.editor.saved, body: file.name });
     return true;
   };
 
@@ -174,7 +180,8 @@ export function Editor({ file, onClose }: { file: FileRef; onClose: () => void }
   const first = page * PAGE;
   const visible = lines.slice(first, first + PAGE);
 
-  return <Focusable onCancelButton={close} onCancelActionDescription={t.editor.close}>
+  return <Focusable onCancelButton={event => { event.stopPropagation(); close(); }}
+    onCancelActionDescription={t.editor.close}>
     <Header file={file} dirty={dirty} format={format} count={lines.length} />
     <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "6px 0" }}>
       <DialogButton style={button} disabled={!dirty} onClick={() => void save()}><FaSave /> {t.editor.save}</DialogButton>
@@ -207,6 +214,7 @@ export function Editor({ file, onClose }: { file: FileRef; onClose: () => void }
           style={{ display: "flex", padding: "3px 0", background: found === index ? "rgba(255, 200, 117, 0.2)" : undefined }}
           onActivate={() => startEdit(index)}
           onOptionsButton={event => lineMenu(index, event.target ?? undefined)}
+          onMenuButton={event => lineMenu(index, event.target ?? undefined)}
           onOptionsActionDescription={t.hints.options}>
           {number}
           <div style={{ flex: 1, whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" }}>{text || " "}</div>

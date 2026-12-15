@@ -9,6 +9,9 @@ export type Strings = {
   open: string;
   panelHelp: string;
   up: string;
+  exitTitle: string;
+  exitBody: string;
+  exit: string;
   newFolder: string;
   pasteHere: (count: number) => string;
   cancelPaste: string;
@@ -71,6 +74,7 @@ export type Strings = {
   editor: {
     save: string;
     saved: string;
+    saveFailed: (name: string) => string;
     undo: string;
     find: string;
     close: string;
@@ -111,6 +115,9 @@ const en: Strings = {
   open: "Open",
   panelHelp: "Opens full screen. Deleted items go to the Trash and can be restored.",
   up: "Up",
+  exitTitle: "Leave FileTree?",
+  exitBody: "Copies and moves in progress keep running in the background.",
+  exit: "Leave",
   newFolder: "New folder",
   pasteHere: (count) => `Paste here (${count})`,
   cancelPaste: "Cancel",
@@ -171,6 +178,7 @@ const en: Strings = {
   editor: {
     save: "Save",
     saved: "Saved.",
+    saveFailed: name => `Could not save ${name}`,
     undo: "Undo",
     find: "Find",
     close: "Close",
@@ -196,7 +204,7 @@ const en: Strings = {
     overwrite: "Keep my version",
     reload: "Load theirs",
     draftRestored: "Unsaved changes recovered.",
-    hint: "A: edit a line · Enter: new line · ☰: line options",
+    hint: "A: edit a line · Enter: new line · Y or ☰: line options",
     line: (number) => `Line ${number}`,
     lineCount: (count) => `${count} ${count === 1 ? "line" : "lines"}`,
   },
@@ -236,6 +244,9 @@ const es: Strings = {
   open: "Abrir",
   panelHelp: "Se abre en pantalla completa. Lo que borras va a la Papelera y se puede recuperar.",
   up: "Subir",
+  exitTitle: "¿Salir de FileTree?",
+  exitBody: "Las copias y movimientos en curso siguen en segundo plano.",
+  exit: "Salir",
   newFolder: "Nueva carpeta",
   pasteHere: (count) => `Pegar aquí (${count})`,
   cancelPaste: "Cancelar",
@@ -299,6 +310,7 @@ const es: Strings = {
   editor: {
     save: "Guardar",
     saved: "Guardado.",
+    saveFailed: name => `No se pudo guardar ${name}`,
     undo: "Deshacer",
     find: "Buscar",
     close: "Cerrar",
@@ -324,7 +336,7 @@ const es: Strings = {
     overwrite: "Quedarme con mi versión",
     reload: "Cargar la suya",
     draftRestored: "Se recuperaron cambios sin guardar.",
-    hint: "A: editar una línea · Intro: nueva línea · ☰: opciones de la línea",
+    hint: "A: editar una línea · Intro: nueva línea · Y o ☰: opciones de la línea",
     line: (number) => `Línea ${number}`,
     lineCount: (count) => `${count} ${count === 1 ? "línea" : "líneas"}`,
   },
