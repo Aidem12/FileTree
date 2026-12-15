@@ -15,8 +15,9 @@ import {
 } from "./api";
 import { Editor } from "./editor";
 import { PlaceKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
-import { PLACE_ICONS, iconFor, isImage, isText } from "./kinds";
+import { PLACE_ICONS, iconFor, isImage, isProgram, isText } from "./kinds";
 import { FOCUS_CSS, Notice, PromptModal } from "./modals";
+import { confirmProgram } from "./programs";
 import { Viewer } from "./viewer";
 import { EntryView } from "./views";
 
@@ -222,13 +223,17 @@ function FileTreePage() {
       strDescription={t.trashBody} strOKButtonText={t.trashConfirm} strCancelButtonText={t.cancel}
       onOK={() => { setSelected([]); void report(moveToTrash(folder.place, folder.path, names), () => t.trashed(describe(names))); }} />);
     const open = (entry: Entry) => go({ place: folder.place, path: [...folder.path, entry.name] });
+    const program = (entry: Entry, run: boolean) => confirmProgram({ ...folder, name: entry.name }, run,
+      text => { if (mounted.current) setMessage(text); });
     const menu = (entry: Entry, target?: EventTarget) => {
       const names = targets(entry);
       const one = names.length === 1;
       showContextMenu(<Menu label={describe(names)}>
         {one && entry.kind === "folder" && <MenuItem onSelected={() => open(entry)}>{t.menu.open}</MenuItem>}
         {one && isImage(entry) && <MenuItem onSelected={() => viewImage(entry)}>{t.viewImage}</MenuItem>}
-        {one && entry.kind === "file" && !isImage(entry) &&
+        {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, true)}>{t.program.open}</MenuItem>}
+        {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, false)}>{t.program.add}</MenuItem>}
+        {one && entry.kind === "file" && !isImage(entry) && !isProgram(entry) &&
           <MenuItem onSelected={() => edit(entry.name)}>{t.openEditor}</MenuItem>}
         <MenuItem onSelected={() => toggle(entry)}>
           {selected.includes(entry.name) ? t.menu.unselect : t.menu.select}
@@ -242,6 +247,7 @@ function FileTreePage() {
     const activate = (entry: Entry, target?: EventTarget) => {
       if (entry.kind === "folder") open(entry);
       else if (isImage(entry)) viewImage(entry);
+      else if (isProgram(entry)) program(entry, true);
       else if (isText(entry)) edit(entry.name);
       else menu(entry, target);
     };

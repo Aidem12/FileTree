@@ -27,7 +27,14 @@
   que aparecen y desaparecen (pegar, quitar selección, avisos, progreso) van en una fila de alto fijo.
 - «Subir» solo aparece dentro de una subcarpeta. L1/R1 mueven también el foco a la pestaña nueva (`focus()`).
 
+- AppImage (0.3.0): el dueño los usa para instaladores y actualizadores de ports y emuladores, ninguno
+  pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
+  (título sin versión) que se reapunta a la versión abierta.
+
 ## Pendiente de validar en una Steam Deck
+
+- 0.3.0: que `AddShortcut` + `RunGame` abran el AppImage en pantalla, que no se dupliquen accesos y que
+  el nombre salga bien en la biblioteca.
 
 - 0.2.1: que B no salga de la página sin preguntar (se usa `stopPropagation`), que «Guardar y cerrar»
   guarde (ahora avisa con una notificación si guardó o por qué no) y que ☰ abra las opciones.

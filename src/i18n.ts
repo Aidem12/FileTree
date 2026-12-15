@@ -105,6 +105,23 @@ export type Strings = {
     lineCount: (count: number) => string;
   };
   viewer: { position: (index: number, total: number) => string; previous: string; next: string; close: string; hint: string };
+  program: {
+    open: string;
+    add: string;
+    openTitle: (name: string) => string;
+    addTitle: (name: string) => string;
+    canTitle: string;
+    can: string[];
+    cannotTitle: string;
+    cannot: string[];
+    whenTitle: string;
+    whenOpen: string;
+    whenAdd: string;
+    versions: string;
+    advice: string;
+    opening: (title: string) => string;
+    added: (title: string) => string;
+  };
   errors: Record<string, (name: string) => string>;
 };
 
@@ -213,9 +230,35 @@ const en: Strings = {
     previous: "Previous", next: "Next", close: "Close",
     hint: "L1 / R1: previous / next",
   },
+  program: {
+    open: "Open",
+    add: "Add to Steam",
+    openTitle: name => `Open ${name}?`,
+    addTitle: name => `Add ${name} to Steam?`,
+    canTitle: "What it can do",
+    can: [
+      "It is a full program and runs as you: it can read, change or delete any file in your home folder (games, saves, ROMs, settings).",
+      "It can go online and download or install things inside your home folder.",
+    ],
+    cannotTitle: "What it cannot do",
+    cannot: [
+      "It has no administrator rights: it cannot change SteamOS or system files.",
+      "FileTree gives it no more rights than yours: the same as a double click in Desktop Mode.",
+    ],
+    whenTitle: "If you confirm",
+    whenOpen: "FileTree marks it as executable, adds it to your Steam library as a non-Steam game and opens it full screen.",
+    whenAdd: "FileTree marks it as executable and adds it to your Steam library as a non-Steam game, without opening it.",
+    versions: "New versions of the same program reuse the same library entry.",
+    advice: "Only open programs downloaded from their official page. If it asks for a password, close it: that window does not show in Gaming Mode.",
+    opening: title => `Opening ${title}…`,
+    added: title => `${title} is now in your Steam library.`,
+  },
   errors: {
     not_found: (name) => `${name || "The item"} no longer exists.`,
     not_allowed: () => "That location is outside FileTree's folders.",
+    not_program: (name) => `${name} is not an AppImage program.`,
+    noexec: (name) => `${name} is on a drive that does not allow running programs.`,
+    steam: () => "Steam did not accept the shortcut. Try again.",
     link: (name) => `${name} is a link to another place; FileTree does not open links.`,
     exists: (name) => `There is already an item called ${name}.`,
     invalid_name: () => "Invalid name. Do not use / \\ : * ? \" < > |, start with a dot or end with one.",
@@ -345,9 +388,35 @@ const es: Strings = {
     previous: "Anterior", next: "Siguiente", close: "Cerrar",
     hint: "L1 / R1: anterior / siguiente",
   },
+  program: {
+    open: "Abrir",
+    add: "Añadir a Steam",
+    openTitle: name => `¿Abrir ${name}?`,
+    addTitle: name => `¿Añadir ${name} a Steam?`,
+    canTitle: "Lo que puede hacer",
+    can: [
+      "Es un programa completo y se ejecuta con tu usuario: puede leer, cambiar o borrar cualquier archivo de tu carpeta personal (juegos, partidas guardadas, ROMs, configuraciones).",
+      "Puede conectarse a internet y descargar o instalar cosas dentro de tu carpeta personal.",
+    ],
+    cannotTitle: "Lo que no puede hacer",
+    cannot: [
+      "No tiene permisos de administrador: no puede modificar SteamOS ni archivos del sistema.",
+      "FileTree no le da más permisos que los tuyos: es lo mismo que abrirlo con doble clic en el modo escritorio.",
+    ],
+    whenTitle: "Si confirmas",
+    whenOpen: "FileTree le da permiso de ejecución, lo añade a tu biblioteca de Steam como juego no de Steam y lo abre en pantalla completa.",
+    whenAdd: "FileTree le da permiso de ejecución y lo añade a tu biblioteca de Steam como juego no de Steam, sin abrirlo.",
+    versions: "Las versiones nuevas del mismo programa usan la misma entrada de la biblioteca.",
+    advice: "Abre solo programas descargados de su página oficial. Si pide una contraseña, ciérralo: en el modo juego esa ventana no aparece.",
+    opening: title => `Abriendo ${title}…`,
+    added: title => `${title} ya está en tu biblioteca de Steam.`,
+  },
   errors: {
     not_found: (name) => `${name || "El elemento"} ya no existe.`,
     not_allowed: () => "Esa ubicación está fuera de las carpetas de FileTree.",
+    not_program: (name) => `${name} no es un programa AppImage.`,
+    noexec: (name) => `${name} está en una unidad que no permite ejecutar programas.`,
+    steam: () => "Steam no aceptó el acceso directo. Inténtalo de nuevo.",
     link: (name) => `${name} es un enlace a otro sitio; FileTree no abre enlaces.`,
     exists: (name) => `Ya hay un elemento llamado ${name}.`,
     invalid_name: () => "Nombre no válido. No uses / \\ : * ? \" < > |, ni empieces o termines con un punto.",

@@ -1,7 +1,7 @@
 import type { IconType } from "react-icons";
 import {
   FaDownload, FaFile, FaFileAlt, FaFileArchive, FaFileAudio, FaFileImage, FaFilePdf, FaFileVideo, FaFolder,
-  FaImage, FaLink, FaMusic,
+  FaImage, FaLink, FaMusic, FaRocket,
 } from "react-icons/fa";
 import type { Kind } from "./api";
 import type { PlaceKey } from "./i18n";
@@ -36,9 +36,14 @@ export const isImage = (entry: { name: string; kind: Kind }) =>
 export const isText = (entry: { name: string; kind: Kind }) =>
   entry.kind === "file" && TEXT_EXTENSIONS.includes(extension(entry.name));
 
+// AppImage programs open through Steam (see programs.tsx).
+export const isProgram = (entry: { name: string; kind: Kind }) =>
+  entry.kind === "file" && extension(entry.name) === "appimage";
+
 export function iconFor(entry: { name: string; kind: Kind }): IconType {
   if (entry.kind === "folder") return FaFolder;
   if (entry.kind === "link") return FaLink;
   const ext = extension(entry.name);
+  if (ext === "appimage") return FaRocket;
   return GROUPS.find(([, list]) => list.includes(ext))?.[0] ?? FaFile;
 }

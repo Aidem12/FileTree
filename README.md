@@ -17,6 +17,9 @@ never touches system files.
   with the on-screen keyboard, keep writing with Enter, insert, duplicate or delete lines, find,
   undo, and create new text files.
 - **Image viewer**: full screen, L1 / R1 for the previous / next picture.
+- **AppImage programs** (installers, updaters, emulator tools): A opens them through Steam after a
+  warning about what they can and cannot do. Each program gets one entry in your Steam library,
+  reused by its new versions; **Add to Steam** only adds it.
 - **Trash**: deleted items can be restored. It is the same Trash as Dolphin's in Desktop Mode.
 - Progress bar for copies and moves, with cancel, and a notification when they finish.
 - English and Spanish, following the Steam language.
@@ -33,7 +36,7 @@ No Desktop Mode or terminal needed.
 
 | Button | Action |
 | --- | --- |
-| A | Open a folder, an image (viewer) or a text file (editor) |
+| A | Open a folder, an image (viewer), a text file (editor) or an AppImage (asks first) |
 | Y or ☰ | Options: copy, move, rename, move to Trash; in the editor, line options |
 | X | Select or unselect the item |
 | B | Up one folder, or close the editor / viewer; at the top it asks before leaving FileTree |
@@ -59,6 +62,10 @@ To copy or move, pick **Copy** or **Move**, open the destination folder and pres
   overwrite a file another program changed meanwhile, keeps unsaved changes if you leave, and does not
   open binary files or files over 2 MB.
 - Thumbnails are kept in the plugin's own data folder, never next to your pictures.
+- AppImages only run after you confirm a warning, every time. FileTree checks that the file really is
+  a Linux program, gives only its owner the execute permission, and Steam runs it as you, never as
+  administrator: it can change files in your home folder, but not SteamOS. Programs that ask for a
+  password do not work in Gaming Mode.
 
 ## Development
 

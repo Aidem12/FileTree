@@ -35,12 +35,17 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
   with a version check (`inode:size:mtime_ns`).
 - `backend/images.py`: images as data URLs (≤ 30 MB) and the thumbnail cache (JPEG drawn by the panel,
   ≤ 256 KB, at most 4000 in `DECKY_PLUGIN_RUNTIME_DIR/thumbnails`).
-- `backend/settings.py`: view per place (`list`, `details`, `small`, `medium`, `large`).
+- `backend/settings.py`: view per place (`list`, `details`, `small`, `medium`, `large`) and the Steam
+  shortcut of each AppImage program.
+- `backend/programs.py`: AppImage check (name, ELF header, not a link, not on a `noexec` drive),
+  owner execute bit, and the program title without version or architecture.
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
 - `src/api.ts`: backend calls and types. `src/kinds.ts`: icons and image/text extensions.
 - `src/views.tsx`: list, details and icon grids (rows of tiles), thumbnails made one at a time.
 - `src/editor.tsx`: line editor (Enter splits, Backspace at the start joins, drafts kept in memory).
 - `src/viewer.tsx`: image viewer.
+- `src/programs.tsx`: warning dialog and the Steam shortcut (`SteamClient.Apps.AddShortcut` / `RunGame`).
+  Gaming Mode only shows programs Steam started, so the backend never runs them.
 - `src/modals.tsx`: text prompt and shared styles. `src/names.ts`: name check mirrored from `clean_name`.
 - `src/i18n.ts`: texts, error messages and language detection.
 - `tools/package.py`: installable ZIP in `out/` (needs `dist/index.js`).
@@ -57,6 +62,8 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `read_text(place, path, name)`, `write_text(place, path, name, lines, format, version | None)`,
   `create_text_file(place, path, name)`.
 - `read_image(place, path, name)`, `get_thumbnail(...)`, `store_thumbnail(..., url)`.
+- `prepare_program(place, path, name)` → `{path, folder, title, key, shortcut}`,
+  `remember_shortcut(key, app_id)`.
 - Event: `transfer_finished(kind, state, finished, items, folder, error, error_name, single_name)`.
 
 ## Safety rules (do not weaken)
@@ -65,6 +72,8 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - Paths are `(place, [names])`; never accept absolute paths from the frontend.
 - Never follow symbolic links; never overwrite; copies go through a hidden partial name.
 - Deleting goes through the Trash; permanent deletion only inside the Trash with confirmation.
+- Programs: only AppImages, only after the warning dialog, run by Steam as the user. The backend never
+  executes anything and only sets the owner's execute bit.
 - No external services, telemetry or credentials.
 
 ## Validation

@@ -9,6 +9,7 @@ from backend.fileops import FileError, Folders, Transfer, create_folder, listing
 from backend import settings as prefs
 from backend.images import Thumbnails, read_image
 from backend.places import PLACES, resolve_places
+from backend.programs import prepare as prepare_program
 from backend.textfile import create_text_file, read_text, write_text
 from backend.trash import Trash
 
@@ -66,6 +67,23 @@ class Plugin:
         self.settings["views"][place] = view
         await self._safely(prefs.save, self.settings_path, self.settings)
         return self.settings
+
+    async def prepare_program(self, place, path, name):
+        def work():
+            program = prepare_program(self.folders.entry(place, path, name))
+            program["shortcut"] = self.settings["shortcuts"].get(program["key"])
+            return program
+        return await self._safely(work)
+
+    async def remember_shortcut(self, key, app_id):
+        if not prefs.valid_shortcut(key, app_id):
+            return failure(FileError("not_allowed"))
+        shortcuts = self.settings["shortcuts"]
+        shortcuts.pop(key, None)
+        shortcuts[key] = app_id
+        while len(shortcuts) > prefs.MAX_SHORTCUTS:
+            shortcuts.pop(next(iter(shortcuts)))
+        return await self._safely(lambda: (prefs.save(self.settings_path, self.settings), {"ok": True})[1])
 
     async def read_text(self, place, path, name):
         return await self._safely(lambda: read_text(self.folders.entry(place, path, name)))
