@@ -1,0 +1,291 @@
+// User-facing text. The language follows Steam; without a translation, English is used.
+
+export type PlaceKey = "downloads" | "documents" | "pictures" | "music";
+
+export type Strings = {
+  places: Record<PlaceKey, string>;
+  trash: string;
+  trashCount: (count: number) => string;
+  open: string;
+  panelHelp: string;
+  up: string;
+  newFolder: string;
+  pasteHere: (count: number) => string;
+  cancelPaste: string;
+  clearSelection: (count: number) => string;
+  empty: string;
+  truncated: string;
+  free: (free: string) => string;
+  loading: string;
+  item: (count: number) => string;
+  menu: {
+    open: string;
+    copy: string;
+    move: string;
+    rename: string;
+    trash: string;
+    select: string;
+    unselect: string;
+  };
+  hints: { options: string; select: string };
+  clipboard: { copy: (what: string) => string; move: (what: string) => string };
+  name: string;
+  renameTitle: string;
+  newFolderTitle: string;
+  save: string;
+  cancel: string;
+  trashTitle: (what: string) => string;
+  trashBody: string;
+  trashConfirm: string;
+  trashed: (what: string) => string;
+  trashPage: {
+    empty: string;
+    from: (path: string) => string;
+    restore: string;
+    restored: (what: string, count: number) => string;
+    deleteForever: string;
+    deleteTitle: (what: string) => string;
+    emptyTrash: (size: string) => string;
+    emptyTitle: string;
+    emptyBody: (count: number, size: string) => string;
+    elsewhere: string;
+    cannotUndo: string;
+  };
+  transfer: {
+    running: Record<"copy" | "move", (name: string) => string>;
+    cancel: string;
+    done: Record<"copy" | "move", (what: string, count: number) => string>;
+    to: (folder: string) => string;
+    cancelled: Record<"copy" | "move", string>;
+    cancelledBody: (finished: number, total: number) => string;
+    failed: Record<"copy" | "move", (name: string) => string>;
+  };
+  errors: Record<string, (name: string) => string>;
+};
+
+const en: Strings = {
+  places: { downloads: "Downloads", documents: "Documents", pictures: "Pictures", music: "Music" },
+  trash: "Trash",
+  trashCount: (count) => count ? `${count} ${count === 1 ? "item" : "items"}` : "Empty",
+  open: "Open",
+  panelHelp: "Opens full screen. Deleted items go to the Trash and can be restored.",
+  up: "Up",
+  newFolder: "New folder",
+  pasteHere: (count) => `Paste here (${count})`,
+  cancelPaste: "Cancel",
+  clearSelection: (count) => `Clear selection (${count})`,
+  empty: "This folder is empty.",
+  truncated: "Only the first 3000 items are shown.",
+  free: (free) => `${free} free`,
+  loading: "Loading…",
+  item: (count) => `${count} ${count === 1 ? "item" : "items"}`,
+  menu: {
+    open: "Open", copy: "Copy", move: "Move", rename: "Rename", trash: "Move to Trash",
+    select: "Select", unselect: "Unselect",
+  },
+  hints: { options: "Options", select: "Select" },
+  clipboard: {
+    copy: (what) => `Copying ${what}: open the destination folder and paste.`,
+    move: (what) => `Moving ${what}: open the destination folder and paste.`,
+  },
+  name: "Name",
+  renameTitle: "Rename",
+  newFolderTitle: "New folder",
+  save: "Save",
+  cancel: "Cancel",
+  trashTitle: (what) => `Move ${what} to the Trash?`,
+  trashBody: "You can restore it from the Trash in FileTree or in Desktop Mode.",
+  trashConfirm: "Move to Trash",
+  trashed: (what) => `${what} moved to the Trash`,
+  trashPage: {
+    empty: "The Trash is empty.",
+    from: (path) => `From ${path}`,
+    restore: "Restore",
+    restored: (what) => `${what} restored`,
+    deleteForever: "Delete forever",
+    deleteTitle: (what) => `Delete ${what} forever?`,
+    emptyTrash: (size) => `Empty Trash (${size})`,
+    emptyTitle: "Empty the Trash?",
+    emptyBody: (count, size) => `${count} ${count === 1 ? "item" : "items"} (${size}) will be deleted forever, including items deleted in Desktop Mode.`,
+    elsewhere: "From another folder: restore it in Desktop Mode",
+    cannotUndo: "This cannot be undone.",
+  },
+  transfer: {
+    running: { copy: (name) => `Copying ${name}`, move: (name) => `Moving ${name}` },
+    cancel: "Cancel",
+    done: { copy: (what) => `${what} copied`, move: (what) => `${what} moved` },
+    to: (folder) => `To ${folder}`,
+    cancelled: { copy: "Copy cancelled", move: "Move cancelled" },
+    cancelledBody: (finished, total) => `${finished} of ${total} finished · nothing half-copied left`,
+    failed: { copy: (name) => `Could not copy ${name}`, move: (name) => `Could not move ${name}` },
+  },
+  errors: {
+    not_found: (name) => `${name || "The item"} no longer exists.`,
+    not_allowed: () => "That location is outside FileTree's folders.",
+    link: (name) => `${name} is a link to another place; FileTree does not open links.`,
+    exists: (name) => `There is already an item called ${name}.`,
+    invalid_name: () => "Invalid name. Do not use / \\ : * ? \" < > |, start with a dot or end with one.",
+    same_folder: (name) => `${name} is already in this folder.`,
+    into_itself: (name) => `${name} cannot go inside itself.`,
+    no_space: () => "Not enough free space (FileTree keeps 512 MB free).",
+    denied: (name) => `No permission for ${name || "that item"}.`,
+    read_only: () => "That drive is read-only.",
+    other_drive: (name) => `${name} is on another drive and cannot go to the Trash.`,
+    restore_elsewhere: (name) => `${name} came from another folder: restore it in Desktop Mode.`,
+    busy: () => "Wait for the current copy or move to finish.",
+    root: () => "FileTree must not run as administrator. Reinstall it.",
+    io: (name) => `Read or write error${name ? ` on ${name}` : ""}.`,
+  },
+};
+
+const es: Strings = {
+  places: { downloads: "Descargas", documents: "Documentos", pictures: "Imágenes", music: "Música" },
+  trash: "Papelera",
+  trashCount: (count) => count ? `${count} ${count === 1 ? "elemento" : "elementos"}` : "Vacía",
+  open: "Abrir",
+  panelHelp: "Se abre en pantalla completa. Lo que borras va a la Papelera y se puede recuperar.",
+  up: "Subir",
+  newFolder: "Nueva carpeta",
+  pasteHere: (count) => `Pegar aquí (${count})`,
+  cancelPaste: "Cancelar",
+  clearSelection: (count) => `Quitar selección (${count})`,
+  empty: "Esta carpeta está vacía.",
+  truncated: "Solo se muestran los primeros 3000 elementos.",
+  free: (free) => `${free} libres`,
+  loading: "Cargando…",
+  item: (count) => `${count} ${count === 1 ? "elemento" : "elementos"}`,
+  menu: {
+    open: "Abrir", copy: "Copiar", move: "Mover", rename: "Renombrar", trash: "Mover a la Papelera",
+    select: "Seleccionar", unselect: "Quitar de la selección",
+  },
+  hints: { options: "Opciones", select: "Seleccionar" },
+  clipboard: {
+    copy: (what) => `Copiando ${what}: abre la carpeta de destino y pega.`,
+    move: (what) => `Moviendo ${what}: abre la carpeta de destino y pega.`,
+  },
+  name: "Nombre",
+  renameTitle: "Renombrar",
+  newFolderTitle: "Nueva carpeta",
+  save: "Guardar",
+  cancel: "Cancelar",
+  trashTitle: (what) => `¿Mover ${what} a la Papelera?`,
+  trashBody: "Podrás recuperarlo desde la Papelera de FileTree o en el modo escritorio.",
+  trashConfirm: "Mover a la Papelera",
+  trashed: (what) => `${what} en la Papelera`,
+  trashPage: {
+    empty: "La Papelera está vacía.",
+    from: (path) => `De ${path}`,
+    restore: "Restaurar",
+    restored: (what, count) => `${what} ${count === 1 ? "restaurado" : "restaurados"}`,
+    deleteForever: "Borrar para siempre",
+    deleteTitle: (what) => `¿Borrar ${what} para siempre?`,
+    emptyTrash: (size) => `Vaciar Papelera (${size})`,
+    emptyTitle: "¿Vaciar la Papelera?",
+    emptyBody: (count, size) => `Se borrarán para siempre ${count} ${count === 1 ? "elemento" : "elementos"} (${size}), también lo borrado en el modo escritorio.`,
+    elsewhere: "De otra carpeta: restáuralo en el modo escritorio",
+    cannotUndo: "No se puede deshacer.",
+  },
+  transfer: {
+    running: { copy: (name) => `Copiando ${name}`, move: (name) => `Moviendo ${name}` },
+    cancel: "Cancelar",
+    done: {
+      copy: (what, count) => `${what} ${count === 1 ? "copiado" : "copiados"}`,
+      move: (what, count) => `${what} ${count === 1 ? "movido" : "movidos"}`,
+    },
+    to: (folder) => `A ${folder}`,
+    cancelled: { copy: "Copia cancelada", move: "Movimiento cancelado" },
+    cancelledBody: (finished, total) => `${finished} de ${total} terminados · no queda nada a medias`,
+    failed: { copy: (name) => `No se pudo copiar ${name}`, move: (name) => `No se pudo mover ${name}` },
+  },
+  errors: {
+    not_found: (name) => `${name || "El elemento"} ya no existe.`,
+    not_allowed: () => "Esa ubicación está fuera de las carpetas de FileTree.",
+    link: (name) => `${name} es un enlace a otro sitio; FileTree no abre enlaces.`,
+    exists: (name) => `Ya hay un elemento llamado ${name}.`,
+    invalid_name: () => "Nombre no válido. No uses / \\ : * ? \" < > |, ni empieces o termines con un punto.",
+    same_folder: (name) => `${name} ya está en esta carpeta.`,
+    into_itself: (name) => `${name} no puede ir dentro de sí misma.`,
+    no_space: () => "No hay espacio suficiente (FileTree deja 512 MB libres).",
+    denied: (name) => `Sin permiso para ${name || "ese elemento"}.`,
+    read_only: () => "Esa unidad es de solo lectura.",
+    other_drive: (name) => `${name} está en otra unidad y no puede ir a la Papelera.`,
+    restore_elsewhere: (name) => `${name} viene de otra carpeta: restáuralo en el modo escritorio.`,
+    busy: () => "Espera a que termine la copia o el movimiento actual.",
+    root: () => "FileTree no debe ejecutarse como administrador. Reinstálalo.",
+    io: (name) => `Error de lectura o escritura${name ? ` en ${name}` : ""}.`,
+  },
+};
+
+const translations = { en, es };
+export type Locale = keyof typeof translations;
+
+// Steam language names (the console's) → translation.
+const steamLanguages: Record<string, Locale> = { english: "en", spanish: "es", latam: "es" };
+
+const has = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+
+// Accepts Steam names ("spanish", "latam") and BCP 47 codes ("es-419").
+export function localeFrom(value: unknown): Locale | null {
+  if (typeof value !== "string" || !value) return null;
+  const name = value.toLowerCase();
+  if (has(steamLanguages, name)) return steamLanguages[name];
+  const base = name.split(/[-_]/)[0];
+  return has(translations, base) ? base as Locale : null;
+}
+
+let steamLanguage: string | null = null;
+
+// SteamClient.Settings.GetCurrentLanguage() confirms the Steam language
+// asynchronously; until then LocalizationManager, already loaded, is used.
+export async function loadSteamLanguage() {
+  const client = (globalThis as {
+    SteamClient?: { Settings?: { GetCurrentLanguage?: () => Promise<string> } };
+  }).SteamClient;
+  try {
+    const language = await client?.Settings?.GetCurrentLanguage?.();
+    if (typeof language === "string") steamLanguage = language;
+  } catch {
+    // Without the Steam API the synchronous detection stays in use.
+  }
+}
+
+export function currentLocale(): Locale {
+  const steamUi = (globalThis as {
+    window?: { LocalizationManager?: { m_rgLocalesToUse?: string[] } };
+  }).window?.LocalizationManager?.m_rgLocalesToUse?.[0];
+  const system = (globalThis as { navigator?: { language?: string } }).navigator?.language;
+  return localeFrom(steamLanguage) ?? localeFrom(steamUi) ?? localeFrom(system) ?? "en";
+}
+
+export function strings(): Strings {
+  return translations[currentLocale()];
+}
+
+// "1,2 GB" / "350 MB" / "12 KB", with the locale's decimal separator.
+export function formatBytes(bytes: number): string {
+  const locale = currentLocale();
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toLocaleString(locale, { maximumFractionDigits: unit >= 3 ? 1 : 0 })} ${units[unit]}`;
+}
+
+export function formatDate(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(currentLocale(), {
+    year: "numeric", month: "short", day: "numeric",
+  });
+}
+
+// "foto.jpg" or "3 items": how the toasts and dialogs name what was selected.
+export function describe(names: string[]): string {
+  return names.length === 1 ? names[0] : strings().item(names.length);
+}
+
+export function errorText(code: string, name = ""): string {
+  const t = strings();
+  return (t.errors[code] ?? t.errors.io)(name);
+}

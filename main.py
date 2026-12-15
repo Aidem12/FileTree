@@ -1,0 +1,148 @@
+import asyncio
+import contextlib
+import os
+import shutil
+
+import decky
+
+from backend.fileops import FileError, Folders, Transfer, create_folder, listing, os_error, rename
+from backend.places import PLACES, resolve_places
+from backend.trash import Trash
+
+MAX_SELECTION = 500
+
+
+def failure(error):
+    error = os_error(error) if isinstance(error, OSError) else error
+    return {"error": error.code, "name": error.name}
+
+
+def names_of(names):
+    if not isinstance(names, list) or not 0 < len(names) <= MAX_SELECTION or len(set(names)) != len(names):
+        raise FileError("not_allowed")
+    return names
+
+
+class Plugin:
+    def _setup(self, home):
+        self.home = os.path.normpath(home)
+        self.folders = Folders(resolve_places(home))
+        self.trash = Trash(home)
+        self.transfer = None
+        self.task = None
+
+    def _guard(self):
+        # Files written as root would no longer be editable by the user.
+        if os.geteuid() == 0:
+            raise FileError("root")
+
+    async def _safely(self, work, *args):
+        try:
+            self._guard()
+            return await asyncio.to_thread(work, *args)
+        except (FileError, OSError) as error:
+            return failure(error)
+
+    async def get_places(self):
+        result = []
+        for key in PLACES:
+            path = self.folders.places[key]
+            result.append({"key": key, "folder": path.name})
+        return {"places": result, "busy": self.transfer is not None and self.transfer.state == "running",
+                "trash": len(await asyncio.to_thread(self.trash.entries))}
+
+    async def list_folder(self, place, path):
+        def work():
+            folder = self.folders.folder(place, path)
+            entries, truncated = listing(folder)
+            usage = shutil.disk_usage(folder)
+            return {"place": place, "path": path, "folder": self.folders.places[place].name,
+                    "entries": entries, "truncated": truncated, "free": usage.free, "total": usage.total}
+        return await self._safely(work)
+
+    async def create_folder(self, place, path, name):
+        return await self._safely(lambda: {"name": create_folder(self.folders.folder(place, path), name)})
+
+    async def rename(self, place, path, name, new_name):
+        return await self._safely(lambda: {"name": rename(self.folders.entry(place, path, name), new_name)})
+
+    async def move_to_trash(self, place, path, names):
+        def work():
+            items = [self.folders.entry(place, path, name) for name in names_of(names)]
+            moved = 0
+            for item in items:
+                self.trash.put(item)
+                moved += 1
+            return {"count": moved}
+        return await self._safely(work)
+
+    async def start_transfer(self, kind, place, path, names, to_place, to_path):
+        if self.transfer is not None and self.transfer.state == "running":
+            return {"error": "busy", "name": ""}
+
+        def prepare():
+            items = [self.folders.entry(place, path, name) for name in names_of(names)]
+            return Transfer(kind, items, self.folders.folder(to_place, to_path), self.folders)
+        transfer = await self._safely(prepare)
+        if isinstance(transfer, dict):
+            return transfer
+        self.transfer = transfer
+        self.task = asyncio.create_task(self._run(transfer, to_place, to_path))
+        return transfer.status()
+
+    async def _run(self, transfer, to_place, to_path):
+        state = await asyncio.to_thread(transfer.run)
+        status = transfer.status()
+        folder = "/".join([self.folders.places[to_place].name, *to_path])
+        with contextlib.suppress(Exception):
+            single = transfer.items[0].name if len(transfer.items) == 1 else ""
+            await decky.emit("transfer_finished", transfer.kind, state, status["finished"],
+                             status["items"], folder, status["error"] or "", status["error_name"], single)
+
+    async def get_transfer(self):
+        return self.transfer.status() if self.transfer else None
+
+    async def cancel_transfer(self):
+        if self.transfer:
+            self.transfer.cancel()
+        return True
+
+    async def list_trash(self):
+        def work():
+            entries = self.trash.entries()
+            for entry in entries:
+                parent = os.path.dirname(entry["original"])
+                entry["restorable"] = self.folders.owner(parent) is not None
+                # Shown as "Downloads/Mods" rather than the full path.
+                inside = os.path.commonpath([parent, self.home]) == self.home if parent.startswith("/") else False
+                entry["from"] = os.path.relpath(parent, self.home) if inside else parent
+            return {"entries": entries, "size": self.trash.size()}
+        return await self._safely(work)
+
+    async def restore_from_trash(self, names):
+        def work():
+            restored = [self.trash.restore(name, self.folders) for name in names_of(names)]
+            place, path, _ = restored[-1]
+            return {"count": len(restored), "place": place, "path": path}
+        return await self._safely(work)
+
+    async def delete_from_trash(self, names):
+        def work():
+            for name in names_of(names):
+                self.trash.delete(name)
+            return {"count": len(names)}
+        return await self._safely(work)
+
+    async def empty_trash(self):
+        return await self._safely(lambda: {"count": self.trash.empty()})
+
+    async def _main(self):
+        self._setup(decky.DECKY_USER_HOME)
+        decky.logger.info("FileTree ready: %s", {k: str(v) for k, v in self.folders.places.items()})
+
+    async def _unload(self):
+        if self.transfer:
+            self.transfer.cancel()
+        if self.task:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(self.task, 10)

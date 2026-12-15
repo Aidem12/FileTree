@@ -1,0 +1,74 @@
+# AGENTS.md — FileTree
+
+Guide for agents (Claude, Codex, Copilot) working in this repository.
+
+## Development environment
+
+- Host: Windows (user `josev`), PowerShell. Run everything inside WSL.
+- WSL: **Ubuntu 24.04** distribution, user `aidem1262`. Always use
+  `wsl -d Ubuntu-24.04 -u aidem1262` (plain `wsl` may open the Docker Desktop distribution).
+- Project: `/home/aidem1262/Proyectos/FileTree`
+  (from Windows: `\\wsl.localhost\Ubuntu-24.04\home\aidem1262\Proyectos\FileTree`).
+- Tools: Node.js 22, pnpm 9, Python 3.12, git and `gh` with GitHub credentials in WSL.
+  Node.js and pnpm come from **nvm** and only load in interactive shells: run Node commands with `bash -ic`.
+
+## Repository
+
+- Remote: `https://github.com/Aidem12/FileTree.git` (`origin`).
+- `main` is the default branch. Work happens on feature branches with pull requests to `testing`,
+  then `testing` into `main`, with merge commits.
+- Do not merge into `main`, publish releases or force push without authorization.
+- No AI attribution: no `Co-Authored-By` trailers for agents and no "Generated with" lines in
+  commits or pull requests. The owner is the only contributor.
+- Write code, comments, documentation and commit messages in English.
+  User-facing text goes in `src/i18n.ts` in every supported language (en, es).
+
+## Structure
+
+- `main.py`: Decky API. Errors are returned as `{error: code, name}`; the panel translates the code.
+- `backend/places.py`: the four folders, from `~/.config/user-dirs.dirs` (only direct, distinct
+  subfolders of the home) or the default English names.
+- `backend/fileops.py`: path checks (`Folders`), listing, names, create, rename and `Transfer`
+  (copy/move in a thread with progress and cancel).
+- `backend/trash.py`: freedesktop.org Trash in `~/.local/share/Trash`, shared with Dolphin.
+- `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
+- `src/names.ts`: name check mirrored from `clean_name`.
+- `src/i18n.ts`: texts, error messages and language detection.
+- `tools/package.py`: installable ZIP in `out/` (needs `dist/index.js`).
+- `tests/`: Python tests on temporary folders and `tests/frontend.test.mjs` (built frontend with a simulated Decky).
+
+## Backend API
+
+- `get_places()`, `list_folder(place, path)`, `create_folder(place, path, name)`,
+  `rename(place, path, name, new_name)`, `move_to_trash(place, path, names)`.
+- `start_transfer(kind, place, path, names, to_place, to_path)`, `get_transfer()`, `cancel_transfer()`.
+  One transfer at a time.
+- `list_trash()`, `restore_from_trash(names)`, `delete_from_trash(names)`, `empty_trash()`.
+- Event: `transfer_finished(kind, state, finished, items, folder, error, error_name, single_name)`.
+
+## Safety rules (do not weaken)
+
+- No `root` flag. The backend refuses to work if it runs as root.
+- Paths are `(place, [names])`; never accept absolute paths from the frontend.
+- Never follow symbolic links; never overwrite; copies go through a hidden partial name.
+- Deleting goes through the Trash; permanent deletion only inside the Trash with confirmation.
+- No external services, telemetry or credentials.
+
+## Validation
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m py_compile main.py backend/*.py
+pnpm exec tsc --noEmit
+pnpm run build
+node --test tests/frontend.test.mjs
+git diff --check
+```
+
+Do not claim something was validated on a Steam Deck if it was only tested in WSL.
+
+## Releases
+
+- Version in `package.json`; tag `vX.Y.Z` on `main`.
+- Build from `main` with `pnpm run build` and `python3 tools/package.py`, then attach
+  `out/FileTree-vX.Y.Z.zip` to the GitHub release.
