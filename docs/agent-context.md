@@ -14,8 +14,16 @@
 - Se reserva 512 MB libres al copiar. Mover en la misma unidad es un `rename` y no necesita espacio.
 - Nombres prohibidos: `/ \ : * ? " < > |`, caracteres de control, empezar o terminar con punto (problemas en SD exFAT y Windows).
 
+- Editor por líneas porque el teclado de Steam es de una línea: Intro parte la línea y sigue escribiendo
+  en la siguiente; Retroceso al inicio la une con la anterior.
+- Sin librería de imágenes en el Python de Decky: la miniatura la dibuja el panel (canvas) y el backend la guarda.
+- Vistas por carpeta: Descargas, Documentos y Música en detalles; Imágenes en iconos medianos.
+
 ## Pendiente de validar en una Steam Deck
 
+- Que Intro y Retroceso del teclado de Steam lleguen al editor (si no, el menú ☰ cubre insertar y borrar líneas).
+- Que B suba de carpeta / cierre el editor y el visor sin salir de FileTree.
+- Navegación arriba/abajo en la cuadrícula de iconos y L1/R1 en el visor.
 - Navegación con los controles en la página completa y en los menús (A, ☰, X/Y, B).
 - Teclado en pantalla al renombrar y crear carpetas.
 - Que la Papelera se vea igual desde Dolphin en el modo escritorio.

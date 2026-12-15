@@ -10,7 +10,13 @@ never touches system files.
 ## Features
 
 - Browse the four folders full screen from the Quick Access menu.
+- **Views**: list, details, and small, medium or large icons (with thumbnails for pictures).
+  Each folder remembers its view.
 - Copy, move, rename and create folders. Select several items with the controller.
+- **Text editor** for `txt`, `ini`, `cfg`, `json`, `log`, `md` and similar files: edit line by line
+  with the on-screen keyboard, keep writing with Enter, insert, duplicate or delete lines, find,
+  undo, and create new text files.
+- **Image viewer**: full screen, L1 / R1 for the previous / next picture.
 - **Trash**: deleted items can be restored. It is the same Trash as Dolphin's in Desktop Mode.
 - Progress bar for copies and moves, with cancel, and a notification when they finish.
 - English and Spanish, following the Steam language.
@@ -27,10 +33,11 @@ No Desktop Mode or terminal needed.
 
 | Button | Action |
 | --- | --- |
-| A | Open a folder, or show the options of a file |
+| A | Open a folder, an image (viewer) or a text file (editor) |
 | ☰ (Options) | Options: copy, move, rename, move to Trash |
 | X / Y (secondary) | Select or unselect the item |
-| B | Leave FileTree |
+| B | Up one folder, or close the editor / viewer; at the top it leaves FileTree |
+| L1 / R1 | Previous / next picture in the viewer |
 
 To copy or move, pick **Copy** or **Move**, open the destination folder and press **Paste here**.
 
@@ -47,6 +54,11 @@ To copy or move, pick **Copy** or **Move**, open the destination folder and pres
 - Names with `/ \ : * ? " < > |`, or starting or ending with a dot, are refused (they break on SD
   cards and Windows).
 - Deleting goes through the Trash. Deleting forever is only possible from the Trash, with confirmation.
+- The editor keeps the file's encoding (UTF-8 or Latin-1), BOM, line endings (including Windows CRLF)
+  and permissions. It saves to a temporary copy and replaces the file only when complete, refuses to
+  overwrite a file another program changed meanwhile, keeps unsaved changes if you leave, and does not
+  open binary files or files over 2 MB.
+- Thumbnails are kept in the plugin's own data folder, never next to your pictures.
 
 ## Development
 

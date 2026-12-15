@@ -60,6 +60,47 @@ export type Strings = {
     cancelledBody: (finished: number, total: number) => string;
     failed: Record<"copy" | "move", (name: string) => string>;
   };
+  views: { label: string; list: string; details: string; small: string; medium: string; large: string };
+  columns: { name: string; type: string; size: string; modified: string };
+  folderType: string;
+  fileType: string;
+  newTextFile: string;
+  defaultTextName: string;
+  openEditor: string;
+  viewImage: string;
+  editor: {
+    save: string;
+    saved: string;
+    undo: string;
+    find: string;
+    close: string;
+    addLine: string;
+    findTitle: string;
+    findLabel: string;
+    notFound: (text: string) => string;
+    found: (line: number) => string;
+    lines: (from: number, to: number, total: number) => string;
+    previous: string;
+    next: string;
+    modified: string;
+    insertAbove: string;
+    insertBelow: string;
+    duplicate: string;
+    deleteLine: string;
+    unsavedTitle: string;
+    unsavedBody: string;
+    saveAndClose: string;
+    discard: string;
+    changedTitle: string;
+    changedBody: string;
+    overwrite: string;
+    reload: string;
+    draftRestored: string;
+    hint: string;
+    line: (number: number) => string;
+    lineCount: (count: number) => string;
+  };
+  viewer: { position: (index: number, total: number) => string; previous: string; next: string; close: string; hint: string };
   errors: Record<string, (name: string) => string>;
 };
 
@@ -119,6 +160,51 @@ const en: Strings = {
     cancelledBody: (finished, total) => `${finished} of ${total} finished · nothing half-copied left`,
     failed: { copy: (name) => `Could not copy ${name}`, move: (name) => `Could not move ${name}` },
   },
+  views: { label: "View", list: "List", details: "Details", small: "Small icons", medium: "Medium icons", large: "Large icons" },
+  columns: { name: "Name", type: "Type", size: "Size", modified: "Modified" },
+  folderType: "Folder",
+  fileType: "File",
+  newTextFile: "New text file",
+  defaultTextName: "New document.txt",
+  openEditor: "Open in the editor",
+  viewImage: "View image",
+  editor: {
+    save: "Save",
+    saved: "Saved.",
+    undo: "Undo",
+    find: "Find",
+    close: "Close",
+    addLine: "Add line",
+    findTitle: "Find",
+    findLabel: "Text to find",
+    notFound: (text) => `"${text}" was not found.`,
+    found: (line) => `Found on line ${line}.`,
+    lines: (from, to, total) => `Lines ${from}–${to} of ${total}`,
+    previous: "Previous",
+    next: "Next",
+    modified: "Modified",
+    insertAbove: "Insert line above",
+    insertBelow: "Insert line below",
+    duplicate: "Duplicate line",
+    deleteLine: "Delete line",
+    unsavedTitle: "Save the changes?",
+    unsavedBody: "If you close without saving, the changes are lost.",
+    saveAndClose: "Save and close",
+    discard: "Discard",
+    changedTitle: "The file changed",
+    changedBody: "Another program changed this file while you were editing it.",
+    overwrite: "Keep my version",
+    reload: "Load theirs",
+    draftRestored: "Unsaved changes recovered.",
+    hint: "A: edit a line · Enter: new line · ☰: line options",
+    line: (number) => `Line ${number}`,
+    lineCount: (count) => `${count} ${count === 1 ? "line" : "lines"}`,
+  },
+  viewer: {
+    position: (index, total) => `${index} of ${total}`,
+    previous: "Previous", next: "Next", close: "Close",
+    hint: "L1 / R1: previous / next",
+  },
   errors: {
     not_found: (name) => `${name || "The item"} no longer exists.`,
     not_allowed: () => "That location is outside FileTree's folders.",
@@ -135,6 +221,11 @@ const en: Strings = {
     busy: () => "Wait for the current copy or move to finish.",
     root: () => "FileTree must not run as administrator. Reinstall it.",
     io: (name) => `Read or write error${name ? ` on ${name}` : ""}.`,
+    not_text: (name) => `${name} is not a text file.`,
+    too_large: (name) => `${name} is too large to open here.`,
+    changed: (name) => `${name} changed on disk.`,
+    encoding: () => "Some characters cannot be saved in this file's encoding (Latin-1).",
+    not_image: (name) => `${name} is not an image FileTree can show.`,
   },
 };
 
@@ -197,6 +288,51 @@ const es: Strings = {
     cancelledBody: (finished, total) => `${finished} de ${total} terminados · no queda nada a medias`,
     failed: { copy: (name) => `No se pudo copiar ${name}`, move: (name) => `No se pudo mover ${name}` },
   },
+  views: { label: "Vista", list: "Lista", details: "Detalles", small: "Iconos pequeños", medium: "Iconos medianos", large: "Iconos grandes" },
+  columns: { name: "Nombre", type: "Tipo", size: "Tamaño", modified: "Modificado" },
+  folderType: "Carpeta",
+  fileType: "Archivo",
+  newTextFile: "Nuevo archivo de texto",
+  defaultTextName: "Nuevo documento.txt",
+  openEditor: "Abrir en el editor",
+  viewImage: "Ver imagen",
+  editor: {
+    save: "Guardar",
+    saved: "Guardado.",
+    undo: "Deshacer",
+    find: "Buscar",
+    close: "Cerrar",
+    addLine: "Añadir línea",
+    findTitle: "Buscar",
+    findLabel: "Texto a buscar",
+    notFound: (text) => `No se encontró «${text}».`,
+    found: (line) => `Encontrado en la línea ${line}.`,
+    lines: (from, to, total) => `Líneas ${from}–${to} de ${total}`,
+    previous: "Anterior",
+    next: "Siguiente",
+    modified: "Modificado",
+    insertAbove: "Insertar línea arriba",
+    insertBelow: "Insertar línea abajo",
+    duplicate: "Duplicar línea",
+    deleteLine: "Borrar línea",
+    unsavedTitle: "¿Guardar los cambios?",
+    unsavedBody: "Si cierras sin guardar, se pierden los cambios.",
+    saveAndClose: "Guardar y cerrar",
+    discard: "Descartar",
+    changedTitle: "El archivo cambió",
+    changedBody: "Otro programa cambió este archivo mientras lo editabas.",
+    overwrite: "Quedarme con mi versión",
+    reload: "Cargar la suya",
+    draftRestored: "Se recuperaron cambios sin guardar.",
+    hint: "A: editar una línea · Intro: nueva línea · ☰: opciones de la línea",
+    line: (number) => `Línea ${number}`,
+    lineCount: (count) => `${count} ${count === 1 ? "línea" : "líneas"}`,
+  },
+  viewer: {
+    position: (index, total) => `${index} de ${total}`,
+    previous: "Anterior", next: "Siguiente", close: "Cerrar",
+    hint: "L1 / R1: anterior / siguiente",
+  },
   errors: {
     not_found: (name) => `${name || "El elemento"} ya no existe.`,
     not_allowed: () => "Esa ubicación está fuera de las carpetas de FileTree.",
@@ -213,6 +349,11 @@ const es: Strings = {
     busy: () => "Espera a que termine la copia o el movimiento actual.",
     root: () => "FileTree no debe ejecutarse como administrador. Reinstálalo.",
     io: (name) => `Error de lectura o escritura${name ? ` en ${name}` : ""}.`,
+    not_text: (name) => `${name} no es un archivo de texto.`,
+    too_large: (name) => `${name} es demasiado grande para abrirlo aquí.`,
+    changed: (name) => `${name} cambió en el disco.`,
+    encoding: () => "Algunos caracteres no se pueden guardar en la codificación de este archivo (Latin-1).",
+    not_image: (name) => `${name} no es una imagen que FileTree pueda mostrar.`,
   },
 };
 

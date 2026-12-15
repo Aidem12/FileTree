@@ -13,11 +13,13 @@ sys.modules["decky"] = decky
 import main  # noqa: E402
 
 
-class PluginTests(unittest.IsolatedAsyncioTestCase):
+class PluginBase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
         decky.DECKY_USER_HOME = str(self.home)
+        decky.DECKY_PLUGIN_SETTINGS_DIR = str(self.home / "settings")
+        decky.DECKY_PLUGIN_RUNTIME_DIR = str(self.home / "data")
         decky.emit = AsyncMock()
         self.plugin = main.Plugin()
         await self.plugin._main()
@@ -27,6 +29,8 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
         await self.plugin._unload()
         self.tmp.cleanup()
 
+
+class PluginTests(PluginBase):
     async def test_browse_create_and_trash(self):
         places = await self.plugin.get_places()
         self.assertEqual([p["key"] for p in places["places"]], ["downloads", "documents", "pictures", "music"])
@@ -66,6 +70,38 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(main.os, "geteuid", return_value=0):
             self.assertEqual((await self.plugin.create_folder("downloads", [], "x"))["error"], "root")
         self.assertFalse((self.home / "Downloads" / "x").exists())
+
+
+class EditorAndViewerTests(PluginBase):
+    async def test_views_are_remembered(self):
+        self.assertEqual((await self.plugin.get_settings())["views"]["pictures"], "medium")
+        await self.plugin.set_view("downloads", "large")
+        self.assertEqual((await self.plugin.set_view("downloads", "huge"))["error"], "not_allowed")
+        again = main.Plugin()
+        again._setup(str(self.home), str(self.home / "settings"), str(self.home / "data"))
+        self.assertEqual((await again.get_settings())["views"]["downloads"], "large")
+
+    async def test_text_round_trip(self):
+        self.assertEqual(await self.plugin.create_text_file("downloads", [], "notas.txt"), {"name": "notas.txt"})
+        opened = await self.plugin.read_text("downloads", [], "notas.txt")
+        meta = {k: opened[k] for k in ("encoding", "bom", "newline", "final_newline")}
+        saved = await self.plugin.write_text("downloads", [], "notas.txt", ["hola", "mundo"], meta, opened["version"])
+        self.assertIn("version", saved)
+        self.assertEqual((self.home / "Downloads" / "notas.txt").read_text(), "hola\nmundo")
+        stale = await self.plugin.write_text("downloads", [], "notas.txt", ["x"], meta, opened["version"])
+        self.assertEqual(stale["error"], "changed")
+
+    async def test_thumbnail_cache(self):
+        image = self.home / "Downloads" / "a.png"
+        image.write_bytes(b"\x89PNG fake")
+        self.assertEqual(await self.plugin.get_thumbnail("downloads", [], "a.png"), {"url": None})
+        url = "data:image/jpeg;base64,/9j/AAAA"
+        self.assertEqual(await self.plugin.store_thumbnail("downloads", [], "a.png", url), {"ok": True})
+        self.assertEqual(await self.plugin.get_thumbnail("downloads", [], "a.png"), {"url": url})
+        bad = await self.plugin.store_thumbnail("downloads", [], "a.png", "data:image/png;base64,AAAA")
+        self.assertEqual(bad["error"], "not_allowed")
+        full = await self.plugin.read_image("downloads", [], "a.png")
+        self.assertTrue(full["url"].startswith("data:image/png;base64,"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,59 @@
+import { callable } from "@decky/api";
+import type { PlaceKey } from "./i18n";
+
+export type Kind = "folder" | "file" | "link" | "other";
+export type Entry = { name: string; kind: Kind; size: number | null; modified: number };
+export type Listing = {
+  place: PlaceKey; path: string[]; folder: string; entries: Entry[]; truncated: boolean;
+  free: number; total: number;
+};
+export type Failure = { error: string; name: string };
+export type TransferKind = "copy" | "move";
+export type Transfer = {
+  kind: TransferKind; state: "running" | "done" | "cancelled" | "failed"; total: number; done: number;
+  items: number; finished: number; current: string; error: string | null; error_name: string;
+};
+export type TrashEntry = {
+  name: string; kind: Kind; original: string; from: string; deleted: string; restorable: boolean;
+};
+export type TrashListing = { entries: TrashEntry[]; size: number };
+export type Places = { places: { key: PlaceKey; folder: string }[]; busy: boolean; trash: number };
+export type ViewMode = "list" | "details" | "small" | "medium" | "large";
+export type Settings = { views: Record<PlaceKey, ViewMode> };
+export type Folder = { place: PlaceKey; path: string[] };
+export type FileRef = Folder & { name: string };
+export type TextFormat = { encoding: "utf-8" | "latin-1"; bom: boolean; newline: "lf" | "crlf"; final_newline: boolean };
+export type TextFile = TextFormat & { lines: string[]; version: string; size: number };
+
+export const getPlaces = callable<[], Places>("get_places");
+export const getSettings = callable<[], Settings>("get_settings");
+export const setView = callable<[PlaceKey, ViewMode], Settings | Failure>("set_view");
+export const listFolder = callable<[PlaceKey, string[]], Listing | Failure>("list_folder");
+export const createFolder = callable<[PlaceKey, string[], string], { name: string } | Failure>("create_folder");
+export const createTextFile = callable<[PlaceKey, string[], string], { name: string } | Failure>("create_text_file");
+export const renameItem = callable<[PlaceKey, string[], string, string], { name: string } | Failure>("rename");
+export const moveToTrash = callable<[PlaceKey, string[], string[]], { count: number } | Failure>("move_to_trash");
+export const startTransfer = callable<
+  [TransferKind, PlaceKey, string[], string[], PlaceKey, string[]], Transfer | Failure>("start_transfer");
+export const getTransfer = callable<[], Transfer | null>("get_transfer");
+export const cancelTransfer = callable<[], boolean>("cancel_transfer");
+export const listTrash = callable<[], TrashListing | Failure>("list_trash");
+export const restoreFromTrash = callable<[string[]], { count: number; place: PlaceKey; path: string[] } | Failure>(
+  "restore_from_trash");
+export const deleteFromTrash = callable<[string[]], { count: number } | Failure>("delete_from_trash");
+export const emptyTrash = callable<[], { count: number } | Failure>("empty_trash");
+export const readText = callable<[PlaceKey, string[], string], TextFile | Failure>("read_text");
+export const writeText = callable<
+  [PlaceKey, string[], string, string[], TextFormat, string | null], { version: string; size: number } | Failure>(
+  "write_text");
+export const readImage = callable<[PlaceKey, string[], string], { url: string; size: number } | Failure>("read_image");
+export const getThumbnail = callable<[PlaceKey, string[], string], { url: string | null } | Failure>("get_thumbnail");
+export const storeThumbnail = callable<[PlaceKey, string[], string, string], { ok: boolean } | Failure>(
+  "store_thumbnail");
+
+export const isFailure = (value: unknown): value is Failure =>
+  typeof value === "object" && value !== null && "error" in value;
+
+// A rejected call (backend restarted, socket closed) is shown like a backend error.
+export const settle = <T,>(work: Promise<T>): Promise<T | Failure> =>
+  work.catch(() => ({ error: "io", name: "" }));

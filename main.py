@@ -6,7 +6,10 @@ import shutil
 import decky
 
 from backend.fileops import FileError, Folders, Transfer, create_folder, listing, os_error, rename
+from backend import settings as prefs
+from backend.images import Thumbnails, read_image
 from backend.places import PLACES, resolve_places
+from backend.textfile import create_text_file, read_text, write_text
 from backend.trash import Trash
 
 MAX_SELECTION = 500
@@ -24,10 +27,13 @@ def names_of(names):
 
 
 class Plugin:
-    def _setup(self, home):
+    def _setup(self, home, settings_dir, runtime_dir):
         self.home = os.path.normpath(home)
         self.folders = Folders(resolve_places(home))
         self.trash = Trash(home)
+        self.thumbnails = Thumbnails(os.path.join(runtime_dir, "thumbnails"))
+        self.settings_path = os.path.join(settings_dir, "settings.json")
+        self.settings = prefs.load(self.settings_path)
         self.transfer = None
         self.task = None
 
@@ -50,6 +56,39 @@ class Plugin:
             result.append({"key": key, "folder": path.name})
         return {"places": result, "busy": self.transfer is not None and self.transfer.state == "running",
                 "trash": len(await asyncio.to_thread(self.trash.entries))}
+
+    async def get_settings(self):
+        return self.settings
+
+    async def set_view(self, place, view):
+        if place not in PLACES or view not in prefs.VIEWS:
+            return failure(FileError("not_allowed"))
+        self.settings["views"][place] = view
+        await self._safely(prefs.save, self.settings_path, self.settings)
+        return self.settings
+
+    async def read_text(self, place, path, name):
+        return await self._safely(lambda: read_text(self.folders.entry(place, path, name)))
+
+    async def write_text(self, place, path, name, lines, meta, version):
+        if version is not None and type(version) is not str:
+            return failure(FileError("not_allowed"))
+        return await self._safely(lambda: write_text(self.folders.entry(place, path, name), lines, meta, version))
+
+    async def create_text_file(self, place, path, name):
+        return await self._safely(lambda: {"name": create_text_file(self.folders.folder(place, path), name)})
+
+    async def read_image(self, place, path, name):
+        return await self._safely(lambda: read_image(self.folders.entry(place, path, name)))
+
+    async def get_thumbnail(self, place, path, name):
+        return await self._safely(lambda: {"url": self.thumbnails.get(self.folders.entry(place, path, name))})
+
+    async def store_thumbnail(self, place, path, name, url):
+        def work():
+            self.thumbnails.put(self.folders.entry(place, path, name), url)
+            return {"ok": True}
+        return await self._safely(work)
 
     async def list_folder(self, place, path):
         def work():
@@ -137,7 +176,7 @@ class Plugin:
         return await self._safely(lambda: {"count": self.trash.empty()})
 
     async def _main(self):
-        self._setup(decky.DECKY_USER_HOME)
+        self._setup(decky.DECKY_USER_HOME, decky.DECKY_PLUGIN_SETTINGS_DIR, decky.DECKY_PLUGIN_RUNTIME_DIR)
         decky.logger.info("FileTree ready: %s", {k: str(v) for k, v in self.folders.places.items()})
 
     async def _unload(self):

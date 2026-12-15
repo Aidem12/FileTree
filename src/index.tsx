@@ -1,84 +1,39 @@
-import {
-  addEventListener, callable, definePlugin, removeEventListener, routerHook, toaster,
-} from "@decky/api";
+import { addEventListener, definePlugin, removeEventListener, routerHook, toaster } from "@decky/api";
 import {
   ButtonItem, ConfirmModal, DialogButton, Field, Focusable, Menu, MenuItem, Navigation, PanelSection,
-  PanelSectionRow, ProgressBarWithInfo, TextField, showContextMenu, showModal, staticClasses,
+  PanelSectionRow, ProgressBarWithInfo, showContextMenu, showModal, staticClasses,
 } from "@decky/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { IconType } from "react-icons";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
-  FaArrowUp, FaCheckSquare, FaDownload, FaFile, FaFileAlt, FaFileArchive, FaFileAudio, FaFileImage,
-  FaFilePdf, FaFileVideo, FaFolder, FaFolderOpen, FaFolderPlus, FaImage, FaLink, FaMusic, FaPaste,
-  FaTimes, FaTrash, FaTrashRestore,
+  FaArrowUp, FaCheckSquare, FaEye, FaFileMedical, FaFolderOpen, FaFolderPlus, FaPaste, FaTimes, FaTrash,
+  FaTrashRestore,
 } from "react-icons/fa";
 import {
-  PlaceKey, describe, errorText, formatBytes, formatDate, loadSteamLanguage, strings,
-} from "./i18n";
-import { validName } from "./names";
+  Entry, FileRef, Folder, Listing, Places, Transfer, TransferKind, TrashEntry, TrashListing, ViewMode,
+  cancelTransfer, createFolder, createTextFile, deleteFromTrash, emptyTrash, getPlaces, getSettings, getTransfer,
+  isFailure, listFolder, listTrash, moveToTrash, renameItem, restoreFromTrash, setView, settle, startTransfer,
+} from "./api";
+import { Editor } from "./editor";
+import { PlaceKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
+import { PLACE_ICONS, iconFor, isImage, isText } from "./kinds";
+import { FOCUS_CSS, Notice, PromptModal } from "./modals";
+import { Viewer } from "./viewer";
+import { EntryView } from "./views";
 
 const ROUTE = "/filetree";
 const PLACES: PlaceKey[] = ["downloads", "documents", "pictures", "music"];
+const VIEW_MODES: ViewMode[] = ["list", "details", "small", "medium", "large"];
 
-type Kind = "folder" | "file" | "link" | "other";
-type Entry = { name: string; kind: Kind; size: number | null; modified: number };
-type Listing = {
-  place: PlaceKey; path: string[]; folder: string; entries: Entry[]; truncated: boolean;
-  free: number; total: number;
-};
-type Failure = { error: string; name: string };
-type TransferKind = "copy" | "move";
-type Transfer = {
-  kind: TransferKind; state: "running" | "done" | "cancelled" | "failed"; total: number; done: number;
-  items: number; finished: number; current: string; error: string | null; error_name: string;
-};
-type TrashEntry = { name: string; kind: Kind; original: string; from: string; deleted: string; restorable: boolean };
-type TrashListing = { entries: TrashEntry[]; size: number };
-type Places = { places: { key: PlaceKey; folder: string }[]; busy: boolean; trash: number };
-type Folder = { place: PlaceKey; path: string[] };
-type View = Folder | { trash: true };
+type View = Folder | { trash: true } | { editor: FileRef; back: Folder }
+  | { viewer: Folder; names: string[]; index: number };
 type Clip = Folder & { kind: TransferKind; names: string[] };
 
-const getPlaces = callable<[], Places>("get_places");
-const listFolder = callable<[PlaceKey, string[]], Listing | Failure>("list_folder");
-const createFolder = callable<[PlaceKey, string[], string], { name: string } | Failure>("create_folder");
-const renameItem = callable<[PlaceKey, string[], string, string], { name: string } | Failure>("rename");
-const moveToTrash = callable<[PlaceKey, string[], string[]], { count: number } | Failure>("move_to_trash");
-const startTransfer = callable<[TransferKind, PlaceKey, string[], string[], PlaceKey, string[]], Transfer | Failure>(
-  "start_transfer");
-const getTransfer = callable<[], Transfer | null>("get_transfer");
-const cancelTransfer = callable<[], boolean>("cancel_transfer");
-const listTrash = callable<[], TrashListing | Failure>("list_trash");
-const restoreFromTrash = callable<[string[]], { count: number; place: PlaceKey; path: string[] } | Failure>(
-  "restore_from_trash");
-const deleteFromTrash = callable<[string[]], { count: number } | Failure>("delete_from_trash");
-const emptyTrash = callable<[], { count: number } | Failure>("empty_trash");
-
-const isFailure = (value: unknown): value is Failure =>
-  typeof value === "object" && value !== null && "error" in value;
-const isTrash = (view: View): view is { trash: true } => "trash" in view;
-
-const PLACE_ICONS: Record<PlaceKey, IconType> = {
-  downloads: FaDownload, documents: FaFileAlt, pictures: FaImage, music: FaMusic,
-};
-const EXTENSIONS: [IconType, string[]][] = [
-  [FaFileImage, ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "avif", "tif", "tiff"]],
-  [FaFileAudio, ["mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma"]],
-  [FaFileVideo, ["mp4", "mkv", "webm", "avi", "mov", "m4v"]],
-  [FaFileArchive, ["zip", "7z", "rar", "tar", "gz", "xz", "zst", "bz2", "iso"]],
-  [FaFilePdf, ["pdf"]],
-  [FaFileAlt, ["txt", "md", "json", "ini", "cfg", "log", "xml", "yml", "yaml", "csv", "doc", "docx", "odt"]],
-];
-
-function iconFor(entry: { name: string; kind: Kind }): IconType {
-  if (entry.kind === "folder") return FaFolder;
-  if (entry.kind === "link") return FaLink;
-  const extension = entry.name.includes(".") ? entry.name.split(".").pop()!.toLowerCase() : "";
-  return EXTENSIONS.find(([, list]) => list.includes(extension))?.[0] ?? FaFile;
-}
+const isFolderView = (view: View): view is Folder => "place" in view;
 
 // The page opens on this view; the panel sets it before navigating.
 let startView: View = { place: "downloads", path: [] };
+// What was copied or cut stays while FileTree is closed and reopened.
+let savedClip: Clip | null = null;
 
 function openView(view: View) {
   startView = view;
@@ -86,107 +41,104 @@ function openView(view: View) {
   Navigation.Navigate(ROUTE);
 }
 
-function NameModal({ closeModal, title, initial, onSave }: {
-  closeModal?: () => void; title: string; initial: string; onSave: (name: string) => void;
-}) {
-  const t = strings();
-  const [name, setName] = useState(initial);
-  const valid = validName(name);
-  return <ConfirmModal strTitle={title} strOKButtonText={t.save} strCancelButtonText={t.cancel}
-    bOKDisabled={!valid} closeModal={closeModal} onOK={() => { if (valid) onSave(name.trim()); }}>
-    <TextField label={t.name} value={name} focusOnMount onChange={event => setName(event.target.value)} />
-    {!valid && name.trim() !== "" && <div style={{ color: "#ff8a80", fontSize: 13, marginTop: 6 }}>
-      {t.errors.invalid_name("")}
-    </div>}
-  </ConfirmModal>;
-}
+const smallButton = { width: "auto", minWidth: 0, padding: "0 14px", display: "flex", alignItems: "center", gap: 8 };
 
-function TransferBar({ transfer, onCancel }: { transfer: Transfer; onCancel: () => void }) {
+function TransferBar({ transfer }: { transfer: Transfer }) {
   const t = strings();
-  const progress = transfer.total ? transfer.done * 100 / transfer.total : 0;
   return <Focusable style={{ display: "flex", alignItems: "center", gap: 12, margin: "8px 0" }}>
     <div style={{ flex: 1 }}>
-      <ProgressBarWithInfo nProgress={progress} nTransitionSec={0.4}
+      <ProgressBarWithInfo nProgress={transfer.total ? transfer.done * 100 / transfer.total : 0} nTransitionSec={0.4}
         sOperationText={t.transfer.running[transfer.kind](transfer.current || "…")}
         sTimeRemaining={`${formatBytes(transfer.done)} / ${formatBytes(transfer.total)}`} />
     </div>
-    <DialogButton style={{ width: "auto", minWidth: 0 }} onClick={onCancel}>{t.transfer.cancel}</DialogButton>
+    <DialogButton style={smallButton} onClick={() => void cancelTransfer()}>{t.transfer.cancel}</DialogButton>
   </Focusable>;
 }
 
-const smallButton = { width: "auto", minWidth: 0, padding: "0 14px", display: "flex", alignItems: "center", gap: 8 };
-
 function FileTreePage() {
   const t = strings();
-  const [view, setView] = useState<View>(startView);
+  const [view, setViewState] = useState<View>(startView);
   const [listing, setListing] = useState<Listing | null>(null);
   const [trash, setTrash] = useState<TrashListing | null>(null);
+  const [modes, setModes] = useState<Record<PlaceKey, ViewMode> | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [clip, setClip] = useState<Clip | null>(null);
+  const [clip, setClipState] = useState<Clip | null>(savedClip);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [message, setMessage] = useState("");
   const mounted = useRef(true);
   const request = useRef(0);
 
+  const setClip = (value: Clip | null) => { savedClip = value; setClipState(value); };
+
   const load = useCallback(async (target: View) => {
     const ticket = ++request.current;
-    try {
-      if (isTrash(target)) {
-        const result = await listTrash();
-        if (!mounted.current || ticket !== request.current) return;
-        if (isFailure(result)) setMessage(errorText(result.error, result.name));
-        else setTrash(result);
-        return;
-      }
-      const result = await listFolder(target.place, target.path);
+    if ("trash" in target) {
+      const result = await settle(listTrash());
+      if (!mounted.current || ticket !== request.current) return;
+      if (isFailure(result)) setMessage(errorText(result.error, result.name)); else setTrash(result);
+    } else if (isFolderView(target)) {
+      const result = await settle(listFolder(target.place, target.path));
       if (!mounted.current || ticket !== request.current) return;
       if (isFailure(result)) {
         setMessage(errorText(result.error, result.name));
         // The folder disappeared or is not allowed: go back to the place itself.
-        if (target.path.length) setView({ place: target.place, path: [] });
+        if (target.path.length) setViewState({ place: target.place, path: [] });
       } else {
         setListing(result);
       }
-    } catch {
-      if (mounted.current) setMessage(errorText("io"));
     }
   }, []);
 
   useEffect(() => {
     mounted.current = true;
-    void getTransfer().then(value => { if (mounted.current && value?.state === "running") setTransfer(value); });
+    void settle(getSettings()).then(value => { if (mounted.current && !isFailure(value)) setModes(value.views); });
+    void settle(getTransfer()).then(value => {
+      if (mounted.current && value && !isFailure(value) && value.state === "running") setTransfer(value);
+    });
     return () => { mounted.current = false; };
   }, []);
 
   useEffect(() => {
-    setSelected([]);
-    if (isTrash(view)) setListing(null); else setTrash(null);
-    void load(view);
+    if (isFolderView(view) || "trash" in view) {
+      setSelected([]);
+      if ("trash" in view) setListing(null); else setTrash(null);
+      void load(view);
+    }
   }, [view, load]);
 
   const running = transfer?.state === "running";
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(async () => {
-      const value = await getTransfer().catch(() => null);
+      const value = await settle(getTransfer());
       if (!mounted.current) return;
-      setTransfer(value?.state === "running" ? value : null);
-      if (value?.state !== "running") void load(view);
+      const still = value && !isFailure(value) && value.state === "running";
+      setTransfer(still ? value : null);
+      if (!still) void load(view);
     }, 500);
     return () => clearInterval(timer);
   }, [running, view, load]);
 
-  const go = (next: View) => { setMessage(""); setView(next); };
-  const reload = () => load(view);
+  const go = (next: View) => { setMessage(""); setViewState(next); };
   const report = async (work: Promise<unknown>, success: (value: never) => string) => {
-    const result = await work.catch(() => ({ error: "io", name: "" }));
+    const result = await settle(work);
     if (!mounted.current) return;
     setMessage(isFailure(result) ? errorText(result.error, result.name) : success(result as never));
-    await reload();
+    await load(view);
   };
 
-  if (isTrash(view)) {
+  let body: ReactNode;
+  let back: (() => void) | undefined;
+
+  if ("editor" in view) {
+    const returnTo = view.back;
+    body = <Editor file={view.editor} onClose={() => go(returnTo)} />;
+  } else if ("viewer" in view) {
+    const returnTo = view.viewer;
+    body = <Viewer folder={view.viewer} names={view.names} start={view.index} onClose={() => go(returnTo)} />;
+  } else if ("trash" in view) {
     const entries = trash?.entries ?? [];
+    const size = formatBytes(trash?.size ?? 0);
     const trashMenu = (entry: TrashEntry, target?: EventTarget) => showContextMenu(
       <Menu label={entry.name}>
         <MenuItem disabled={!entry.restorable} onSelected={() => report(restoreFromTrash([entry.name]),
@@ -200,14 +152,13 @@ function FileTreePage() {
           {t.trashPage.deleteForever}
         </MenuItem>
       </Menu>, target ?? window);
-    return <Page view={view} go={go}>
+    body = <>
       <Focusable style={{ display: "flex", gap: 8, margin: "8px 0" }}>
         <DialogButton style={smallButton} disabled={!entries.length} onClick={() => showModal(<ConfirmModal
-          bDestructiveWarning strTitle={t.trashPage.emptyTitle}
-          strDescription={t.trashPage.emptyBody(entries.length, formatBytes(trash?.size ?? 0))}
-          strOKButtonText={t.trashPage.emptyTrash(formatBytes(trash?.size ?? 0))} strCancelButtonText={t.cancel}
+          bDestructiveWarning strTitle={t.trashPage.emptyTitle} strDescription={t.trashPage.emptyBody(entries.length, size)}
+          strOKButtonText={t.trashPage.emptyTrash(size)} strCancelButtonText={t.cancel}
           onOK={() => report(emptyTrash(), () => "")} />)}>
-          <FaTrash /> {t.trashPage.emptyTrash(formatBytes(trash?.size ?? 0))}
+          <FaTrash /> {t.trashPage.emptyTrash(size)}
         </DialogButton>
       </Focusable>
       {message && <Notice text={message} />}
@@ -224,117 +175,131 @@ function FileTreePage() {
           </Field>;
         })}
       </Focusable>
-    </Page>;
+    </>;
+  } else {
+    const folder: Folder = view;
+    const entries = listing && listing.place === folder.place && listing.path.join("/") === folder.path.join("/")
+      ? listing.entries : [];
+    const mode = modes?.[folder.place] ?? "details";
+    const targets = (entry: Entry) => selected.length && selected.includes(entry.name) ? selected : [entry.name];
+    const toggle = (entry: Entry) => setSelected(current =>
+      current.includes(entry.name) ? current.filter(item => item !== entry.name) : [...current, entry.name]);
+    const take = (kind: TransferKind, names: string[]) => {
+      setClip({ kind, place: folder.place, path: folder.path, names });
+      setSelected([]);
+      setMessage(t.clipboard[kind](describe(names)));
+    };
+    const paste = async () => {
+      if (!clip) return;
+      const result = await settle(startTransfer(clip.kind, clip.place, clip.path, clip.names, folder.place, folder.path));
+      if (!mounted.current) return;
+      if (isFailure(result)) { setMessage(errorText(result.error, result.name)); return; }
+      setClip(null);
+      setMessage("");
+      setTransfer(result);
+    };
+    const edit = (name: string) => go({ editor: { ...folder, name }, back: folder });
+    const viewImage = (entry: Entry) => {
+      const images = entries.filter(isImage).map(item => item.name);
+      go({ viewer: folder, names: images, index: Math.max(0, images.indexOf(entry.name)) });
+    };
+    const rename = (entry: Entry) => showModal(<PromptModal title={t.renameTitle} label={t.name} initial={entry.name}
+      onSave={name => report(renameItem(folder.place, folder.path, entry.name, name), () => "")} />);
+    const newFolder = () => showModal(<PromptModal title={t.newFolderTitle} label={t.name} initial={t.newFolderTitle}
+      onSave={name => report(createFolder(folder.place, folder.path, name), () => "")} />);
+    const newText = () => showModal(<PromptModal title={t.newTextFile} label={t.name} initial={t.defaultTextName}
+      onSave={async name => {
+        const result = await settle(createTextFile(folder.place, folder.path, name));
+        if (isFailure(result)) setMessage(errorText(result.error, result.name)); else edit(result.name);
+      }} />);
+    const trashItems = (names: string[]) => showModal(<ConfirmModal strTitle={t.trashTitle(describe(names))}
+      strDescription={t.trashBody} strOKButtonText={t.trashConfirm} strCancelButtonText={t.cancel}
+      onOK={() => { setSelected([]); void report(moveToTrash(folder.place, folder.path, names), () => t.trashed(describe(names))); }} />);
+    const open = (entry: Entry) => go({ place: folder.place, path: [...folder.path, entry.name] });
+    const menu = (entry: Entry, target?: EventTarget) => {
+      const names = targets(entry);
+      const one = names.length === 1;
+      showContextMenu(<Menu label={describe(names)}>
+        {one && entry.kind === "folder" && <MenuItem onSelected={() => open(entry)}>{t.menu.open}</MenuItem>}
+        {one && isImage(entry) && <MenuItem onSelected={() => viewImage(entry)}>{t.viewImage}</MenuItem>}
+        {one && entry.kind === "file" && !isImage(entry) &&
+          <MenuItem onSelected={() => edit(entry.name)}>{t.openEditor}</MenuItem>}
+        <MenuItem onSelected={() => toggle(entry)}>
+          {selected.includes(entry.name) ? t.menu.unselect : t.menu.select}
+        </MenuItem>
+        <MenuItem disabled={running} onSelected={() => take("copy", names)}>{t.menu.copy}</MenuItem>
+        <MenuItem disabled={running} onSelected={() => take("move", names)}>{t.menu.move}</MenuItem>
+        {one && <MenuItem onSelected={() => rename(entry)}>{t.menu.rename}</MenuItem>}
+        <MenuItem tone="destructive" onSelected={() => trashItems(names)}>{t.menu.trash}</MenuItem>
+      </Menu>, target ?? window);
+    };
+    const activate = (entry: Entry, target?: EventTarget) => {
+      if (entry.kind === "folder") open(entry);
+      else if (isImage(entry)) viewImage(entry);
+      else if (isText(entry)) edit(entry.name);
+      else menu(entry, target);
+    };
+    const chooseView = (target?: EventTarget) => showContextMenu(<Menu label={t.views.label}>
+      {VIEW_MODES.map(item => <MenuItem key={item} selected={item === mode} onSelected={async () => {
+        setModes(current => current && { ...current, [folder.place]: item });
+        const saved = await settle(setView(folder.place, item));
+        if (mounted.current && !isFailure(saved)) setModes(saved.views);
+      }}>{item === mode ? "✓ " : ""}{t.views[item]}</MenuItem>)}
+    </Menu>, target ?? window);
+    if (folder.path.length) back = () => go({ place: folder.place, path: folder.path.slice(0, -1) });
+    const location = [t.places[folder.place], ...folder.path].join(" / ");
+
+    body = <>
+      <div style={{ display: "flex", justifyContent: "space-between", margin: "10px 0 4px", gap: 12 }}>
+        <div style={{ fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{location}</div>
+        {listing && <div style={{ opacity: .7, whiteSpace: "nowrap" }}>{t.free(formatBytes(listing.free))}</div>}
+      </div>
+      <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "4px 0 8px" }}>
+        <DialogButton style={smallButton} disabled={!folder.path.length} onClick={() => back?.()}>
+          <FaArrowUp /> {t.up}</DialogButton>
+        <DialogButton style={smallButton} onClick={event => chooseView(event.currentTarget ?? undefined)}>
+          <FaEye /> {t.views.label}: {t.views[mode]}</DialogButton>
+        <DialogButton style={smallButton} onClick={newFolder}><FaFolderPlus /> {t.newFolder}</DialogButton>
+        <DialogButton style={smallButton} onClick={newText}><FaFileMedical /> {t.newTextFile}</DialogButton>
+        {clip && <DialogButton style={smallButton} disabled={running} onClick={paste}>
+          <FaPaste /> {t.pasteHere(clip.names.length)}</DialogButton>}
+        {clip && <DialogButton style={smallButton} onClick={() => { setClip(null); setMessage(""); }}>
+          <FaTimes /> {t.cancelPaste}</DialogButton>}
+        {selected.length > 0 && <DialogButton style={smallButton} onClick={() => setSelected([])}>
+          <FaCheckSquare /> {t.clearSelection(selected.length)}</DialogButton>}
+      </Focusable>
+      {transfer && running && <TransferBar transfer={transfer} />}
+      {message && <Notice text={message} />}
+      {!listing && !message && <div style={{ opacity: .7, padding: 12 }}>{t.loading}</div>}
+      {listing && !entries.length && <div style={{ opacity: .7, padding: 12 }}>{t.empty}</div>}
+      <EntryView mode={mode} folder={folder} entries={entries} selected={selected}
+        onActivate={activate} onOptions={menu} onToggle={toggle} />
+      {listing?.truncated && <div style={{ opacity: .7, padding: 12 }}>{t.truncated}</div>}
+    </>;
   }
 
-  const folder: Folder = view;
-  const entries = listing?.entries ?? [];
-  const targets = (entry: Entry) => selected.length && selected.includes(entry.name) ? selected : [entry.name];
-  const toggle = (name: string) =>
-    setSelected(current => current.includes(name) ? current.filter(item => item !== name) : [...current, name]);
-  const take = (kind: TransferKind, names: string[]) => {
-    setClip({ kind, place: folder.place, path: folder.path, names });
-    setSelected([]);
-    setMessage(t.clipboard[kind](describe(names)));
-  };
-  const paste = async () => {
-    if (!clip) return;
-    const result = await startTransfer(clip.kind, clip.place, clip.path, clip.names, folder.place, folder.path)
-      .catch(() => ({ error: "io", name: "" }));
-    if (!mounted.current) return;
-    if (isFailure(result)) {
-      setMessage(errorText(result.error, result.name));
-      return;
-    }
-    setClip(null);
-    setMessage("");
-    setTransfer(result);
-  };
-  const rename = (entry: Entry) => showModal(<NameModal title={t.renameTitle} initial={entry.name}
-    onSave={name => report(renameItem(folder.place, folder.path, entry.name, name), () => "")} />);
-  const newFolder = () => showModal(<NameModal title={t.newFolderTitle} initial={t.newFolderTitle}
-    onSave={name => report(createFolder(folder.place, folder.path, name), () => "")} />);
-  const trashItems = (names: string[]) => showModal(<ConfirmModal strTitle={t.trashTitle(describe(names))}
-    strDescription={t.trashBody} strOKButtonText={t.trashConfirm} strCancelButtonText={t.cancel}
-    onOK={() => { setSelected([]); void report(moveToTrash(folder.place, folder.path, names), () => t.trashed(describe(names))); }} />);
-  const open = (entry: Entry) => go({ place: folder.place, path: [...folder.path, entry.name] });
-  const menu = (entry: Entry, target?: EventTarget) => {
-    const names = targets(entry);
-    const one = names.length === 1;
-    showContextMenu(<Menu label={describe(names)}>
-      {one && entry.kind === "folder" && <MenuItem onSelected={() => open(entry)}>{t.menu.open}</MenuItem>}
-      <MenuItem onSelected={() => toggle(entry.name)}>
-        {selected.includes(entry.name) ? t.menu.unselect : t.menu.select}
-      </MenuItem>
-      <MenuItem disabled={running} onSelected={() => take("copy", names)}>{t.menu.copy}</MenuItem>
-      <MenuItem disabled={running} onSelected={() => take("move", names)}>{t.menu.move}</MenuItem>
-      {one && <MenuItem onSelected={() => rename(entry)}>{t.menu.rename}</MenuItem>}
-      <MenuItem tone="destructive" onSelected={() => trashItems(names)}>{t.menu.trash}</MenuItem>
-    </Menu>, target ?? window);
-  };
-  const location = [t.places[folder.place], ...folder.path].join(" / ");
-
-  return <Page view={view} go={go}>
-    <div style={{ display: "flex", justifyContent: "space-between", margin: "10px 0 4px", gap: 12 }}>
-      <div style={{ fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{location}</div>
-      {listing && <div style={{ opacity: .7, whiteSpace: "nowrap" }}>{t.free(formatBytes(listing.free))}</div>}
-    </div>
-    <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "4px 0 8px" }}>
-      <DialogButton style={smallButton} disabled={!folder.path.length}
-        onClick={() => go({ place: folder.place, path: folder.path.slice(0, -1) })}><FaArrowUp /> {t.up}</DialogButton>
-      <DialogButton style={smallButton} onClick={newFolder}><FaFolderPlus /> {t.newFolder}</DialogButton>
-      {clip && <DialogButton style={smallButton} disabled={running} onClick={paste}>
-        <FaPaste /> {t.pasteHere(clip.names.length)}</DialogButton>}
-      {clip && <DialogButton style={smallButton} onClick={() => { setClip(null); setMessage(""); }}>
-        <FaTimes /> {t.cancelPaste}</DialogButton>}
-      {selected.length > 0 && <DialogButton style={smallButton} onClick={() => setSelected([])}>
-        <FaCheckSquare /> {t.clearSelection(selected.length)}</DialogButton>}
-    </Focusable>
-    {transfer && running && <TransferBar transfer={transfer} onCancel={() => void cancelTransfer()} />}
-    {message && <Notice text={message} />}
-    {!listing && !message && <div style={{ opacity: .7, padding: 12 }}>{t.loading}</div>}
-    {listing && !entries.length && <div style={{ opacity: .7, padding: 12 }}>{t.empty}</div>}
-    <Focusable style={{ display: "flex", flexDirection: "column" }}>
-      {entries.map(entry => {
-        const Icon = iconFor(entry);
-        const isSelected = selected.includes(entry.name);
-        const details = [entry.size != null ? formatBytes(entry.size) : "", formatDate(entry.modified)]
-          .filter(Boolean).join(" · ");
-        return <Field key={entry.name} label={entry.name} description={details} focusable highlightOnFocus
-          icon={<Icon color={entry.kind === "folder" ? "#ffc875" : undefined} />}
-          onActivate={event => entry.kind === "folder" ? open(entry) : menu(entry, event?.target ?? undefined)}
-          onOptionsButton={event => menu(entry, event.target ?? undefined)} onOptionsActionDescription={t.hints.options}
-          onSecondaryButton={() => toggle(entry.name)}
-          onSecondaryActionDescription={isSelected ? t.menu.unselect : t.hints.select}>
-          {isSelected ? <FaCheckSquare color="#1a9fff" /> : null}
-        </Field>;
-      })}
-    </Focusable>
-    {listing?.truncated && <div style={{ opacity: .7, padding: 12 }}>{t.truncated}</div>}
-  </Page>;
-}
-
-function Notice({ text }: { text: string }) {
-  return <div style={{ padding: "6px 10px", margin: "4px 0", borderRadius: 4, background: "#ffffff14" }}>{text}</div>;
-}
-
-function Page({ view, go, children }: { view: View; go: (view: View) => void; children: React.ReactNode }) {
-  const t = strings();
-  return <div style={{ marginTop: 40, height: "calc(100% - 40px)", overflowY: "auto", padding: "8px 24px 40px",
-    boxSizing: "border-box" }}>
-    <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+  const current = isFolderView(view) ? view.place : "trash" in view ? "trash" : null;
+  const tabs = "editor" in view || "viewer" in view ? null
+    : <Focusable style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {PLACES.map(key => {
         const Icon = PLACE_ICONS[key];
-        const active = !isTrash(view) && view.place === key;
-        return <DialogButton key={key} style={{ ...smallButton, opacity: active ? 1 : .75,
-          borderBottom: active ? "2px solid #1a9fff" : "2px solid transparent" }}
+        return <DialogButton key={key} style={{ ...smallButton, opacity: current === key ? 1 : .75,
+          borderBottom: current === key ? "2px solid #1a9fff" : "2px solid transparent" }}
           onClick={() => go({ place: key, path: [] })}><Icon /> {t.places[key]}</DialogButton>;
       })}
-      <DialogButton style={{ ...smallButton, opacity: isTrash(view) ? 1 : .75,
-        borderBottom: isTrash(view) ? "2px solid #1a9fff" : "2px solid transparent" }}
+      <DialogButton style={{ ...smallButton, opacity: current === "trash" ? 1 : .75,
+        borderBottom: current === "trash" ? "2px solid #1a9fff" : "2px solid transparent" }}
         onClick={() => go({ trash: true })}><FaTrash /> {t.trash}</DialogButton>
+    </Focusable>;
+
+  // B goes up a folder; at the top of a place it leaves FileTree as usual.
+  return <div style={{ marginTop: 40, height: "calc(100% - 40px)", overflowY: "auto", padding: "8px 24px 40px",
+    boxSizing: "border-box" }}>
+    <style>{FOCUS_CSS}</style>
+    <Focusable onCancelButton={back} onCancelActionDescription={back ? t.up : undefined}>
+      {tabs}
+      {body}
     </Focusable>
-    {children}
   </div>;
 }
 
@@ -345,10 +310,10 @@ function Panel() {
   useEffect(() => {
     let alive = true;
     const refresh = async () => {
-      const [info, job] = await Promise.all([getPlaces().catch(() => null), getTransfer().catch(() => null)]);
+      const [info, job] = await Promise.all([settle(getPlaces()), settle(getTransfer())]);
       if (!alive) return;
-      setPlaces(info);
-      setTransfer(job?.state === "running" ? job : null);
+      setPlaces(isFailure(info) ? null : info);
+      setTransfer(job && !isFailure(job) && job.state === "running" ? job : null);
     };
     void refresh();
     const timer = setInterval(refresh, 1500);

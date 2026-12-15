@@ -31,8 +31,17 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `backend/fileops.py`: path checks (`Folders`), listing, names, create, rename and `Transfer`
   (copy/move in a thread with progress and cancel).
 - `backend/trash.py`: freedesktop.org Trash in `~/.local/share/Trash`, shared with Dolphin.
+- `backend/textfile.py`: text as lines plus format (encoding, BOM, newline, final newline); atomic save
+  with a version check (`inode:size:mtime_ns`).
+- `backend/images.py`: images as data URLs (≤ 30 MB) and the thumbnail cache (JPEG drawn by the panel,
+  ≤ 256 KB, at most 4000 in `DECKY_PLUGIN_RUNTIME_DIR/thumbnails`).
+- `backend/settings.py`: view per place (`list`, `details`, `small`, `medium`, `large`).
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
-- `src/names.ts`: name check mirrored from `clean_name`.
+- `src/api.ts`: backend calls and types. `src/kinds.ts`: icons and image/text extensions.
+- `src/views.tsx`: list, details and icon grids (rows of tiles), thumbnails made one at a time.
+- `src/editor.tsx`: line editor (Enter splits, Backspace at the start joins, drafts kept in memory).
+- `src/viewer.tsx`: image viewer.
+- `src/modals.tsx`: text prompt and shared styles. `src/names.ts`: name check mirrored from `clean_name`.
 - `src/i18n.ts`: texts, error messages and language detection.
 - `tools/package.py`: installable ZIP in `out/` (needs `dist/index.js`).
 - `tests/`: Python tests on temporary folders and `tests/frontend.test.mjs` (built frontend with a simulated Decky).
@@ -44,6 +53,10 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `start_transfer(kind, place, path, names, to_place, to_path)`, `get_transfer()`, `cancel_transfer()`.
   One transfer at a time.
 - `list_trash()`, `restore_from_trash(names)`, `delete_from_trash(names)`, `empty_trash()`.
+- `get_settings()`, `set_view(place, view)`.
+- `read_text(place, path, name)`, `write_text(place, path, name, lines, format, version | None)`,
+  `create_text_file(place, path, name)`.
+- `read_image(place, path, name)`, `get_thumbnail(...)`, `store_thumbnail(..., url)`.
 - Event: `transfer_finished(kind, state, finished, items, folder, error, error_name, single_name)`.
 
 ## Safety rules (do not weaken)
