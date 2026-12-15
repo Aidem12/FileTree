@@ -134,6 +134,7 @@ export type Strings = {
     logEmpty: string;
     logLast: string;
     logAll: string;
+    disabled: string;
   };
   sort: { label: string } & Record<SortKey, string>;
   filter: {
@@ -323,6 +324,7 @@ const en: Strings = {
     logEmpty: "It wrote nothing.",
     logLast: "The last lines it wrote:",
     logAll: "What it wrote:",
+    disabled: "Opening AppImages is turned off for now: Steam's latest client does not let them start from Gaming Mode.",
   },
   errors: {
     not_found: (name) => `${name || "The item"} no longer exists.`,
@@ -337,6 +339,7 @@ const en: Strings = {
     already_copied: (name) => `The screenshots of ${name} are already in Pictures.`,
     noexec: (name) => `${name} is on a drive that does not allow running programs.`,
     no_log: (name) => `Nothing yet: open ${name} from FileTree first.`,
+    programs_off: () => "Opening AppImages is turned off for now.",
     steam: () => "Steam did not accept the shortcut. Try again.",
     link: (name) => `${name} is a link to another place; FileTree does not open links.`,
     exists: (name) => `There is already an item called ${name}.`,
@@ -530,6 +533,7 @@ const es: Strings = {
     logEmpty: "No escribió nada.",
     logLast: "Las últimas líneas que escribió:",
     logAll: "Lo que escribió:",
+    disabled: "Abrir AppImage está desactivado por ahora: la versión actual de Steam no deja iniciarlos desde el modo juego.",
   },
   errors: {
     not_found: (name) => `${name || "El elemento"} ya no existe.`,
@@ -544,6 +548,7 @@ const es: Strings = {
     already_copied: (name) => `Las capturas de ${name} ya están en Imágenes.`,
     noexec: (name) => `${name} está en una unidad que no permite ejecutar programas.`,
     no_log: (name) => `Aún no hay nada: abre ${name} desde FileTree primero.`,
+    programs_off: () => "Abrir AppImage está desactivado por ahora.",
     steam: () => "Steam no aceptó el acceso directo. Inténtalo de nuevo.",
     link: (name) => `${name} es un enlace a otro sitio; FileTree no abre enlaces.`,
     exists: (name) => `Ya hay un elemento llamado ${name}.`,

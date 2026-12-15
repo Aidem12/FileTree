@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -266,9 +267,27 @@ class ShortcutTests(unittest.IsolatedAsyncioTestCase):
         (self.home / "Downloads" / "Tool-1.1.AppImage").write_bytes(ELF)
         self.plugin = main.Plugin()
         self.plugin._setup(str(self.home), str(self.home / "settings"), str(self.home / "data"))
+        # The feature is switched off in releases; these tests check the code behind the switch.
+        switch = mock.patch.object(main, "PROGRAMS_ENABLED", True)
+        switch.start()
+        self.addCleanup(switch.stop)
 
     async def asyncTearDown(self):
         self.tmp.cleanup()
+
+    async def test_switched_off_nothing_is_prepared(self):
+        with mock.patch.object(main, "PROGRAMS_ENABLED", False):
+            result = await self.plugin.prepare_program("downloads", [], "Tool-1.0.AppImage")
+        self.assertEqual(result["error"], "programs_off")
+        path = self.home / "Downloads" / "Tool-1.0.AppImage"
+        self.assertFalse(path.stat().st_mode & stat.S_IXUSR)
+        self.assertFalse((self.home / "data" / "programs").exists())
+
+    def test_the_release_ships_with_it_switched_off(self):
+        source = (Path(__file__).resolve().parents[1] / "main.py").read_text()
+        self.assertIn("\nPROGRAMS_ENABLED = False\n", source)
+        panel = (Path(__file__).resolve().parents[1] / "src" / "programs.tsx").read_text()
+        self.assertIn("export const PROGRAMS_ENABLED = false;", panel)
 
     async def test_new_versions_reuse_the_shortcut_and_it_is_remembered(self):
         first = await self.plugin.prepare_program("downloads", [], "Tool-1.0.AppImage")

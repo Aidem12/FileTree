@@ -23,8 +23,10 @@ never touches system files.
   with the on-screen keyboard, keep writing with Enter, insert, duplicate or delete lines, find,
   undo, and create new text files.
 - **Image viewer**: full screen, L1 / R1 for the previous / next picture.
-- **AppImage programs** (installers, updaters, emulator tools): A opens them through Steam after a
-  warning about what they can and cannot do. The Steam entry used to open it is removed when it
+- **AppImage programs**: **turned off for now.** Since the October 2026 Steam client, AppImages
+  added as non-Steam games do not start from Gaming Mode, so FileTree lists them but does not open
+  them. The code stays (`PROGRAMS_ENABLED` in `main.py` and `src/programs.tsx`). When it was on:
+  A opened them through Steam after a warning about what they can and cannot do. The Steam entry used to open it is removed when it
   closes; **Add to Steam** keeps one in your library, reused by its new versions. Programs started by
   Steam have some limits (no FUSE mount, some system calls refused); when an AppImage fails because of
   them, FileTree tries it through your own session (`systemd-run --user`, like Desktop Mode) and from an
@@ -46,7 +48,7 @@ No Desktop Mode or terminal needed.
 
 | Button | Action |
 | --- | --- |
-| A | Open a folder, an image (viewer), a text file (editor) or an AppImage (asks first) |
+| A | Open a folder, an image (viewer) or a text file (editor) |
 | Y or ☰ | Options: copy, move, rename, move to Trash; in the editor, line options |
 | X | Select or unselect the item |
 | B | Up one folder, or close the editor / viewer; at the top it asks before leaving FileTree |
@@ -80,7 +82,8 @@ To copy or move, pick **Copy** or **Move**, open the destination folder and pres
   archives are not opened. A single file or folder is placed directly; otherwise a folder named after
   the archive is created. Nothing is overwritten.
 - Steam screenshots are never changed or deleted: only copied. Copying again only adds new ones.
-- AppImages only run after you confirm a warning, every time. FileTree checks that the file really is
+- AppImages cannot be opened while the feature is turned off. When on, they only run after you
+  confirm a warning, every time. FileTree checks that the file really is
   a Linux program, gives only its owner the execute permission, and Steam runs it as you, never as
   administrator: it can change files in your home folder, but not SteamOS. Programs that ask for a
   password do not work in Gaming Mode.

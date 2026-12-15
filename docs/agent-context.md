@@ -31,6 +31,10 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.6: la 0.4.5 siguió fallando en la Deck. El dueño pidió cerrar la función sin borrarla:
+  `PROGRAMS_ENABLED = False` en el panel y en el backend (prepare_program responde `programs_off`).
+  La limpieza de accesos temporales sigue activa. Primer release en GitHub: v0.4.6.
+
 - 0.4.5: ni `fusermount` ni `systemd-run` existían para el lanzador: Steam lo corría dentro de su
   contenedor (pressure-vessel). Steam issue ValveSoftware/steam-for-linux#13736 (octubre de 2026) muestra
   el mismo error de `fusermount` con AppImages; Valve sugiere la herramienta «Legacy Steam Runtime».

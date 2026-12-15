@@ -101,7 +101,9 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - Deleting goes through the Trash; permanent deletion only inside the Trash with confirmation.
 - Archives: refuse the whole archive on any unsafe entry; never write through links; clean up on failure.
 - Screenshots: read only; ids are validated as digits + a plain file name; links are ignored.
-- Programs: only AppImages, only after the warning dialog, run by Steam as the user. The backend never
+- Programs: turned off (`PROGRAMS_ENABLED = False` in `main.py` and `src/programs.tsx`) at the
+  owner's request after the Deck tests failed; do not turn it back on without the owner. When on:
+  only AppImages, only after the warning dialog, run by Steam as the user. The backend never
   executes anything: it sets the owner's execute bit and writes the launcher that Steam runs.
 - No external services, telemetry or credentials.
 

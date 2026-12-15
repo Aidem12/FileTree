@@ -19,6 +19,9 @@ from backend.textfile import create_text_file, read_text, write_text
 from backend.trash import Trash
 
 MAX_SELECTION = 500
+# Opening AppImages is switched off: since the October 2026 Steam client they do not start from Gaming Mode.
+# The code stays; prepare_program refuses while this is False (the panel hides it too: src/programs.tsx).
+PROGRAMS_ENABLED = False
 
 
 def failure(error):
@@ -133,6 +136,9 @@ class Plugin:
         return self._start(job, "pictures", names)
 
     async def prepare_program(self, place, path, name):
+        if not PROGRAMS_ENABLED:
+            return failure(FileError("programs_off"))
+
         def work():
             program = prepare_program(self.folders.entry(place, path, name))
             kept = self.settings["shortcuts"].get(program["key"])

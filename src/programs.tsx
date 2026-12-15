@@ -6,6 +6,13 @@ import {
 } from "./api";
 import { errorText, strings } from "./i18n";
 
+/**
+ * Opening AppImages is switched off: since the October 2026 Steam client they do not start from Gaming Mode
+ * (they run in Steam's container: no FUSE, seccomp). The code stays; the backend refuses too
+ * (PROGRAMS_ENABLED in main.py). Temporary shortcuts left by earlier versions are still cleaned up.
+ */
+export const PROGRAMS_ENABLED = false;
+
 // Steam's own client API (not part of @decky/ui): only the calls FileTree needs.
 type SteamApps = {
   AddShortcut(name: string, exe: string, startDir: string, launchOptions: string): Promise<number>;

@@ -19,7 +19,10 @@ import { Editor } from "./editor";
 import { PlaceKey, SortKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
 import { PLACE_ICONS, iconFor, isArchive, isImage, isProgram, isText } from "./kinds";
 import { FOCUS_CSS, Notice, PromptModal } from "./modals";
-import { confirmProgram, openProgramLog, watchPrograms } from "./programs";
+import { PROGRAMS_ENABLED, confirmProgram, openProgramLog, watchPrograms } from "./programs";
+
+// Opening AppImages is switched off (see PROGRAMS_ENABLED): they are listed but cannot be run.
+const runnable = (entry: Entry) => PROGRAMS_ENABLED && isProgram(entry);
 import { ShotsPage, copyShots, shotName } from "./shots";
 import { Viewer } from "./viewer";
 import { EntryView } from "./views";
@@ -287,9 +290,9 @@ function FileTreePage() {
           <MenuItem disabled={running} onSelected={() => void extract(entry)}>{t.extract.menu}</MenuItem>}
         {one && entry.kind === "folder" && <MenuItem onSelected={() => open(entry)}>{t.menu.open}</MenuItem>}
         {one && isImage(entry) && <MenuItem onSelected={() => viewImage(entry)}>{t.viewImage}</MenuItem>}
-        {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, true)}>{t.program.open}</MenuItem>}
-        {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, false)}>{t.program.add}</MenuItem>}
-        {one && isProgram(entry) && <MenuItem onSelected={() => void openProgramLog(entry.name,
+        {one && runnable(entry) && <MenuItem onSelected={() => program(entry, true)}>{t.program.open}</MenuItem>}
+        {one && runnable(entry) && <MenuItem onSelected={() => program(entry, false)}>{t.program.add}</MenuItem>}
+        {one && runnable(entry) && <MenuItem onSelected={() => void openProgramLog(entry.name,
           text => { if (mounted.current) setMessage(text); })}>{t.program.logMenu}</MenuItem>}
         {one && entry.kind === "file" && !isImage(entry) && !isProgram(entry) && !isArchive(entry) &&
           <MenuItem onSelected={() => edit(entry.name)}>{t.openEditor}</MenuItem>}
@@ -306,7 +309,8 @@ function FileTreePage() {
     const activate = (entry: Entry, target?: EventTarget) => {
       if (entry.kind === "folder") open(entry);
       else if (isImage(entry)) viewImage(entry);
-      else if (isProgram(entry)) program(entry, true);
+      else if (runnable(entry)) program(entry, true);
+      else if (isProgram(entry)) setMessage(t.program.disabled);
       else if (isText(entry)) edit(entry.name);
       else menu(entry, target);
     };

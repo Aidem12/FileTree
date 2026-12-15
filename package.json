@@ -1,6 +1,6 @@
 {
   "name": "filetree",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Simple, controller-friendly file manager for Steam Deck Gaming Mode",
   "type": "module",
   "scripts": {
