@@ -19,7 +19,7 @@ import { Editor } from "./editor";
 import { PlaceKey, SortKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
 import { PLACE_ICONS, iconFor, isArchive, isImage, isProgram, isText } from "./kinds";
 import { FOCUS_CSS, Notice, PromptModal } from "./modals";
-import { confirmProgram } from "./programs";
+import { confirmProgram, openProgramLog, watchPrograms } from "./programs";
 import { ShotsPage, copyShots, shotName } from "./shots";
 import { Viewer } from "./viewer";
 import { EntryView } from "./views";
@@ -289,6 +289,8 @@ function FileTreePage() {
         {one && isImage(entry) && <MenuItem onSelected={() => viewImage(entry)}>{t.viewImage}</MenuItem>}
         {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, true)}>{t.program.open}</MenuItem>}
         {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, false)}>{t.program.add}</MenuItem>}
+        {one && isProgram(entry) && <MenuItem onSelected={() => void openProgramLog(entry.name,
+          text => { if (mounted.current) setMessage(text); })}>{t.program.logMenu}</MenuItem>}
         {one && entry.kind === "file" && !isImage(entry) && !isProgram(entry) && !isArchive(entry) &&
           <MenuItem onSelected={() => edit(entry.name)}>{t.openEditor}</MenuItem>}
         <MenuItem onSelected={() => toggle(entry)}>
@@ -471,12 +473,14 @@ export default definePlugin(() => {
   routerHook.addRoute(ROUTE, FileTreePage, { exact: true });
   const listener = addEventListener<[TransferKind, string, number, number, string, string, string, string]>(
     "transfer_finished", transferToast);
+  const stopWatching = watchPrograms();
   return {
     name: "FileTree",
     titleView: <div className={staticClasses.Title}>FileTree</div>,
     content: <Panel />,
     icon: <FaFolderOpen />,
     onDismount() {
+      stopWatching();
       removeEventListener("transfer_finished", listener);
       routerHook.removeRoute(ROUTE);
     },

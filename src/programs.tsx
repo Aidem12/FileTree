@@ -1,5 +1,8 @@
 import { ConfirmModal, showModal } from "@decky/ui";
-import { FileRef, Program, isFailure, prepareProgram, rememberShortcut, settle } from "./api";
+import { useEffect, useRef } from "react";
+import {
+  FileRef, Program, ProgramLog, finishedProgram, isFailure, prepareProgram, programLog, rememberShortcut, settle,
+} from "./api";
 import { errorText, strings } from "./i18n";
 
 // Steam's own client API (not part of @decky/ui): only the calls FileTree needs.
@@ -36,8 +39,9 @@ async function openInSteam(program: Program, run: boolean): Promise<string | nul
   const apps = steamWindow().SteamClient?.Apps;
   if (!apps) return "steam";
   // Names cannot contain quotes (see clean_name), but the place folders come from user-dirs.
-  if (program.path.includes("\"")) return "not_program";
-  const exe = `"${program.path}"`;
+  if (program.path.includes("\"") || program.launcher.includes("\"")) return "not_program";
+  // Steam opens FileTree's launcher, which runs the AppImage and keeps what it printed.
+  const exe = `"${program.launcher}"`;
   const folder = `"${program.folder}"`;
   try {
     let appId = program.shortcut && exists(program.shortcut) ? program.shortcut : 0;
@@ -54,13 +58,81 @@ async function openInSteam(program: Program, run: boolean): Promise<string | nul
     // AppImages are Linux programs: never through Proton.
     if (created) apps.SpecifyCompatTool?.(appId, "");
     if (run) {
-      if (created) await wait(600);
+      // Gives Steam time to store the new shortcut (or its new launcher) before running it.
+      await wait(created ? 600 : 300);
       apps.RunGame(gameId(appId), "", -1, 100);
     }
     return null;
   } catch {
     return "steam";
   }
+}
+
+// A program that ends this fast without an error probably never showed a window.
+const QUICK_SECONDS = 30;
+
+function LogBody({ log }: { log: ProgramLog }) {
+  const t = strings().program;
+  const box = useRef<HTMLPreElement>(null);
+  // The last lines usually say why it closed.
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, []);
+  const summary = log.code === null ? t.logOpen
+    : log.code === 0 ? t.logDone(log.seconds ?? 0) : t.logFailed(log.code, log.seconds ?? 0);
+  return <div style={{ fontSize: 14 }}>
+    <div style={{ marginBottom: 8 }}>{summary}</div>
+    {log.admin && <div style={{ marginBottom: 8, color: "#ffc875" }}>{t.logAdmin}</div>}
+    {log.started && <div style={{ opacity: .7, marginBottom: 4 }}>{t.logStarted(log.started)}</div>}
+    {log.lines.length === 0 ? <div style={{ opacity: .7 }}>{t.logEmpty}</div> : <>
+      <div style={{ opacity: .7, marginBottom: 4 }}>{log.cut ? t.logLast : t.logAll}</div>
+      <pre ref={box} style={{ margin: 0, padding: 8, maxHeight: "40vh", overflowY: "auto", fontSize: 11,
+        lineHeight: 1.35, whiteSpace: "pre-wrap", wordBreak: "break-all", background: "rgba(0,0,0,.35)",
+        borderRadius: 4 }}>{log.lines.join("\n")}</pre>
+    </>}
+  </div>;
+}
+
+export function showProgramLog(title: string, log: ProgramLog) {
+  const t = strings();
+  showModal(<ConfirmModal bAlertDialog strTitle={t.program.logTitle(title)} strOKButtonText={t.program.logClose}
+    strDescription={<LogBody log={log} />} />);
+}
+
+/** The "What it showed" menu entry of an AppImage. */
+export async function openProgramLog(name: string, report: (message: string) => void) {
+  const log = await settle(programLog(name));
+  if (isFailure(log)) report(errorText(log.error, log.name || name));
+  else showProgramLog(name, log);
+}
+
+type Lifetime = { unAppID: number; bRunning: boolean };
+type GameSessions = {
+  RegisterForAppLifetimeNotifications?(callback: (event: Lifetime) => void): { unregister?(): void } | undefined;
+};
+
+/** When an AppImage FileTree added closes by itself quickly or with an error, says what it printed. */
+export function watchPrograms(): () => void {
+  const sessions = (window as unknown as { SteamClient?: { GameSessions?: GameSessions } }).SteamClient?.GameSessions;
+  let handle: { unregister?(): void } | undefined;
+  try {
+    handle = sessions?.RegisterForAppLifetimeNotifications?.(event => {
+      if (event.bRunning || !event.unAppID) return;
+      void (async () => {
+        await wait(500);  // The launcher writes its last line as it ends.
+        const log = await settle(finishedProgram(event.unAppID));
+        if (isFailure(log) || "none" in log || log.code === null) return;
+        if (log.code === 0 && (log.seconds ?? 0) >= QUICK_SECONDS) return;
+        showProgramLog(steamName(event.unAppID) || log.title, log);
+      })();
+    });
+  } catch {
+    handle = undefined;
+  }
+  return () => { try { handle?.unregister?.(); } catch { /* Steam is closing */ } };
+}
+
+function steamName(appId: number): string {
+  const overview = (steamWindow().appStore?.GetAppOverviewByAppID(appId) ?? null) as { display_name?: string } | null;
+  return overview?.display_name || "";
 }
 
 function Warning({ run }: { run: boolean }) {

@@ -3,8 +3,10 @@
 Gaming Mode only shows windows of programs Steam started, so the panel asks Steam to run them.
 The program runs as the user (never as root), like a double click in Desktop Mode.
 """
+import hashlib
 import os
 import re
+import shlex
 import stat
 
 from .fileops import FileError
@@ -50,3 +52,92 @@ def prepare(path):
         os.close(descriptor)
     title = program_title(name)
     return {"path": str(path), "folder": str(path.parent), "title": title, "key": title.lower()}
+
+
+# Steam runs this script instead of the AppImage itself: it removes what Steam's environment
+# breaks in AppImages and keeps what the program printed, so the panel can show why it closed.
+LAUNCHER = """#!/bin/sh
+# Written by FileTree: opens one AppImage from Steam and keeps what it printed.
+program={program}
+log={log}
+start=$(date +%s)
+printf '%s\\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
+if ! cd {folder} 2>> "$log" || [ ! -f "$program" ]; then
+  echo "FileTree: the program is no longer in its folder" >> "$log"
+  echo "FileTree: exit 1 after 0 s" >> "$log"
+  exit 1
+fi
+# Steam's own runtime libraries replace the ones the AppImage brings.
+unset LD_LIBRARY_PATH
+# Gaming Mode shows X11 windows (Xwayland inside gamescope).
+if [ -n "$DISPLAY" ]; then
+  unset WAYLAND_DISPLAY
+  export QT_QPA_PLATFORM=xcb GDK_BACKEND=x11
+fi
+"$program" < /dev/null >> "$log" 2>&1
+code=$?
+if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 10 ] && grep -qi fuse "$log"; then
+  echo "FileTree: FUSE is not available, running it extracted" >> "$log"
+  APPIMAGE_EXTRACT_AND_RUN=1 "$program" < /dev/null >> "$log" 2>&1
+  code=$?
+fi
+echo "FileTree: exit $code after $(( $(date +%s) - start )) s" >> "$log"
+exit "$code"
+"""
+LOG_TAIL = 16 * 1024
+LOG_LINES = 20
+LINE_WIDTH = 200
+EXIT_LINE = re.compile(r"^FileTree: exit (\d+) after (\d+) s$")
+# Colours and cursor moves of terminal programs, and other control characters.
+ESCAPES = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]|[\x00-\x08\x0b-\x1f\x7f]")
+ADMIN = re.compile(r"\b(sudo|pkexec|polkit|password|contraseña)\b", re.IGNORECASE)
+
+
+def slug(key):
+    """File name for a program's launcher and log: readable part plus a hash so names never collide."""
+    readable = re.sub(r"[^a-z0-9]+", "-", key.lower()).strip("-")[:40] or "program"
+    return f"{readable}-{hashlib.sha256(key.encode()).hexdigest()[:10]}"
+
+
+def write_launcher(directory, program):
+    """Write (or refresh) the program's launcher; returns its path for the Steam shortcut."""
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    base = os.path.join(directory, slug(program["key"]))
+    script = LAUNCHER.format(program=shlex.quote(program["path"]), folder=shlex.quote(program["folder"]),
+                             log=shlex.quote(base + ".log"))
+    temporary = f"{base}.sh.{os.getpid()}.tmp"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o700)
+    try:
+        os.write(descriptor, script.encode())
+        os.fchmod(descriptor, 0o700)
+    finally:
+        os.close(descriptor)
+    os.replace(temporary, base + ".sh")
+    return base + ".sh"
+
+
+def read_log(directory, key):
+    """Last lines the program printed and how it ended (code None: still running or closed by Steam)."""
+    path = os.path.join(directory, slug(key) + ".log")
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise FileError("no_log") from None
+    try:
+        size = os.fstat(descriptor).st_size
+        os.lseek(descriptor, max(0, size - LOG_TAIL), os.SEEK_SET)
+        data = os.read(descriptor, LOG_TAIL)
+    finally:
+        os.close(descriptor)
+    lines = [ESCAPES.sub("", line).rstrip()[:LINE_WIDTH] for line in data.decode("utf-8", "replace").splitlines()]
+    if size > LOG_TAIL:
+        lines = lines[1:]  # Probably cut in the middle.
+    code = seconds = None
+    if lines and (match := EXIT_LINE.match(lines[-1])):
+        code, seconds = int(match[1]), int(match[2])
+        lines.pop()
+    # The first two lines are FileTree's own header (date and program).
+    started = lines[0][len("FileTree "):] if lines and lines[0].startswith("FileTree ") and size <= LOG_TAIL else None
+    output = [line for line in (lines[2:] if started else lines) if line.strip()]
+    return {"code": code, "seconds": seconds, "started": started, "lines": output[-LOG_LINES:],
+            "cut": len(output) > LOG_LINES or size > LOG_TAIL, "admin": any(ADMIN.search(line) for line in output)}

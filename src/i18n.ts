@@ -123,6 +123,17 @@ export type Strings = {
     advice: string;
     opening: (title: string) => string;
     added: (title: string) => string;
+    logMenu: string;
+    logTitle: (title: string) => string;
+    logClose: string;
+    logOpen: string;
+    logDone: (seconds: number) => string;
+    logFailed: (code: number, seconds: number) => string;
+    logAdmin: string;
+    logStarted: (date: string) => string;
+    logEmpty: string;
+    logLast: string;
+    logAll: string;
   };
   sort: { label: string } & Record<SortKey, string>;
   filter: {
@@ -301,6 +312,17 @@ const en: Strings = {
     advice: "Only open programs downloaded from their official page. If it asks for a password, close it: that window does not show in Gaming Mode.",
     opening: title => `Opening ${title}…`,
     added: title => `${title} is now in your Steam library.`,
+    logMenu: "What it showed",
+    logTitle: title => `${title} closed`,
+    logClose: "Close",
+    logOpen: "It is still open, or it was closed from Steam.",
+    logDone: seconds => `It ended without errors after ${seconds} s. If no window appeared, it may be a terminal program: it does its work without a window and what it wrote is below.`,
+    logFailed: (code, seconds) => `It closed with an error (code ${code}) after ${seconds} s.`,
+    logAdmin: "It seems to ask for administrator rights or a password; Gaming Mode cannot give them.",
+    logStarted: date => `Opened ${date}`,
+    logEmpty: "It wrote nothing.",
+    logLast: "The last lines it wrote:",
+    logAll: "What it wrote:",
   },
   errors: {
     not_found: (name) => `${name || "The item"} no longer exists.`,
@@ -314,6 +336,7 @@ const en: Strings = {
     too_many: (name) => `${name} has too many entries (more than 200,000).`,
     already_copied: (name) => `The screenshots of ${name} are already in Pictures.`,
     noexec: (name) => `${name} is on a drive that does not allow running programs.`,
+    no_log: (name) => `Nothing yet: open ${name} from FileTree first.`,
     steam: () => "Steam did not accept the shortcut. Try again.",
     link: (name) => `${name} is a link to another place; FileTree does not open links.`,
     exists: (name) => `There is already an item called ${name}.`,
@@ -496,6 +519,17 @@ const es: Strings = {
     advice: "Abre solo programas descargados de su página oficial. Si pide una contraseña, ciérralo: en el modo juego esa ventana no aparece.",
     opening: title => `Abriendo ${title}…`,
     added: title => `${title} ya está en tu biblioteca de Steam.`,
+    logMenu: "Lo que mostró",
+    logTitle: title => `${title} se cerró`,
+    logClose: "Cerrar",
+    logOpen: "Sigue abierto, o se cerró desde Steam.",
+    logDone: seconds => `Terminó sin errores tras ${seconds} s. Si no apareció ninguna ventana, puede ser un programa de terminal: hace su trabajo sin ventana y abajo está lo que escribió.`,
+    logFailed: (code, seconds) => `Se cerró con un error (código ${code}) tras ${seconds} s.`,
+    logAdmin: "Parece que pide permisos de administrador o una contraseña; el modo juego no puede darlos.",
+    logStarted: date => `Abierto el ${date}`,
+    logEmpty: "No escribió nada.",
+    logLast: "Las últimas líneas que escribió:",
+    logAll: "Lo que escribió:",
   },
   errors: {
     not_found: (name) => `${name || "El elemento"} ya no existe.`,
@@ -509,6 +543,7 @@ const es: Strings = {
     too_many: (name) => `${name} tiene demasiados elementos (más de 200 000).`,
     already_copied: (name) => `Las capturas de ${name} ya están en Imágenes.`,
     noexec: (name) => `${name} está en una unidad que no permite ejecutar programas.`,
+    no_log: (name) => `Aún no hay nada: abre ${name} desde FileTree primero.`,
     steam: () => "Steam no aceptó el acceso directo. Inténtalo de nuevo.",
     link: (name) => `${name} es un enlace a otro sitio; FileTree no abre enlaces.`,
     exists: (name) => `Ya hay un elemento llamado ${name}.`,

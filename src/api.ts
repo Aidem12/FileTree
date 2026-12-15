@@ -26,7 +26,13 @@ export type Properties = {
 };
 export type ShotGame = { app: string; count: number; size: number; latest: number };
 export type Shot = { id: string; name: string; size: number; modified: number };
-export type Program = { path: string; folder: string; title: string; key: string; shortcut: number | null };
+export type Program = {
+  path: string; folder: string; title: string; key: string; shortcut: number | null; launcher: string;
+};
+/** What an AppImage printed the last time; code null: still open, or closed from Steam. */
+export type ProgramLog = {
+  code: number | null; seconds: number | null; started: string | null; lines: string[]; cut: boolean; admin: boolean;
+};
 export type Folder = { place: PlaceKey; path: string[] };
 export type FileRef = Folder & { name: string };
 export type TextFormat = { encoding: "utf-8" | "latin-1"; bom: boolean; newline: "lf" | "crlf"; final_newline: boolean };
@@ -64,6 +70,9 @@ export const copyScreenshots = callable<[string, string[] | null, string, string
   "copy_screenshots");
 export const prepareProgram = callable<[PlaceKey, string[], string], Program | Failure>("prepare_program");
 export const rememberShortcut = callable<[string, number], { ok: boolean } | Failure>("remember_shortcut");
+export const programLog = callable<[string], ProgramLog | Failure>("program_log");
+export const finishedProgram = callable<[number], (ProgramLog & { title: string }) | { none: true } | Failure>(
+  "finished_program");
 export const readImage = callable<[PlaceKey, string[], string], { url: string; size: number } | Failure>("read_image");
 export const getThumbnail = callable<[PlaceKey, string[], string], { url: string | null } | Failure>("get_thumbnail");
 export const storeThumbnail = callable<[PlaceKey, string[], string, string], { ok: boolean } | Failure>(

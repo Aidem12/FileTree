@@ -44,7 +44,10 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `backend/properties.py`: totals without following links; stops after 20 s or 1 000 000 entries.
 - `backend/screenshots.py`: read-only Steam screenshots in `~/.local/share/Steam/userdata/*/760/remote`.
 - `backend/programs.py`: AppImage check (name, ELF header, not a link, not on a `noexec` drive),
-  owner execute bit, and the program title without version or architecture.
+  owner execute bit, and the program title without version or architecture. Steam runs a per-program
+  launcher (`<runtime>/programs/<slug>.sh`, paths quoted with `shlex`) that unsets `LD_LIBRARY_PATH`,
+  prefers X11 in gamescope, retries with `APPIMAGE_EXTRACT_AND_RUN=1` when FUSE fails, and logs the
+  output and exit code; the panel shows that log when the program closes quickly or with an error.
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
 - `src/api.ts`: backend calls and types. `src/kinds.ts`: icons and image/text extensions.
 - `src/views.tsx`: list, details and icon grids (rows of tiles), thumbnails made one at a time.
@@ -87,7 +90,7 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - Archives: refuse the whole archive on any unsafe entry; never write through links; clean up on failure.
 - Screenshots: read only; ids are validated as digits + a plain file name; links are ignored.
 - Programs: only AppImages, only after the warning dialog, run by Steam as the user. The backend never
-  executes anything and only sets the owner's execute bit.
+  executes anything: it sets the owner's execute bit and writes the launcher that Steam runs.
 - No external services, telemetry or credentials.
 
 ## Validation

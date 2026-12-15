@@ -10,7 +10,7 @@ from backend.fileops import FileError, Folders, Transfer, create_folder, listing
 from backend import settings as prefs
 from backend.images import Thumbnails, read_image
 from backend.places import PLACES, resolve_places
-from backend.programs import prepare as prepare_program
+from backend.programs import is_appimage, prepare as prepare_program, program_title, read_log, write_launcher
 from backend.properties import properties
 from backend.screenshots import Screenshots, safe_folder_name
 from backend.textfile import create_text_file, read_text, write_text
@@ -36,6 +36,7 @@ class Plugin:
         self.folders = Folders(resolve_places(home))
         self.trash = Trash(home)
         self.thumbnails = Thumbnails(os.path.join(runtime_dir, "thumbnails"))
+        self.programs = os.path.join(runtime_dir, "programs")
         self.screenshots = Screenshots(home)
         self.settings_path = os.path.join(settings_dir, "settings.json")
         self.settings = prefs.load(self.settings_path)
@@ -133,8 +134,25 @@ class Plugin:
         def work():
             program = prepare_program(self.folders.entry(place, path, name))
             program["shortcut"] = self.settings["shortcuts"].get(program["key"])
+            program["launcher"] = write_launcher(self.programs, program)
             return program
         return await self._safely(work)
+
+    async def program_log(self, name):
+        """What the AppImage printed the last time Steam opened it."""
+        if not isinstance(name, str) or not is_appimage(name):
+            return failure(FileError("not_program", name if isinstance(name, str) else ""))
+        return await self._safely(read_log, self.programs, program_title(name).lower())
+
+    async def finished_program(self, app_id):
+        """Called when a Steam app stops: its log, if it is one of FileTree's AppImage shortcuts."""
+        if isinstance(app_id, bool) or not isinstance(app_id, int):
+            return {"none": True}
+        key = next((key for key, value in self.settings["shortcuts"].items() if value == app_id), None)
+        if key is None:
+            return {"none": True}
+        result = await self._safely(read_log, self.programs, key)
+        return {"none": True} if "error" in result else {**result, "title": key}
 
     async def remember_shortcut(self, key, app_id):
         if not prefs.valid_shortcut(key, app_id):

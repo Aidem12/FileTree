@@ -25,7 +25,8 @@ never touches system files.
 - **Image viewer**: full screen, L1 / R1 for the previous / next picture.
 - **AppImage programs** (installers, updaters, emulator tools): A opens them through Steam after a
   warning about what they can and cannot do. Each program gets one entry in your Steam library,
-  reused by its new versions; **Add to Steam** only adds it.
+  reused by its new versions; **Add to Steam** only adds it. If a program closes by itself, FileTree
+  shows what it printed (also in its menu: **What it showed**).
 - **Trash**: deleted items can be restored. It is the same Trash as Dolphin's in Desktop Mode.
 - Progress bar for copies and moves, with cancel, and a notification when they finish.
 - English and Spanish, following the Steam language.

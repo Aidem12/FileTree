@@ -31,10 +31,18 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.1: en la Deck, dos AppImage abiertos por Steam cargaban y se cerraban sin ventana. Causa sin
+  confirmar; ahora Steam abre un lanzador que quita `LD_LIBRARY_PATH` del runtime de Steam, fuerza X11,
+  reintenta sin FUSE y guarda la salida; el panel la muestra al cerrarse. Leer ese registro antes de
+  cambiar más cosas.
+
 - 0.4.0 (pedido del dueño): descomprimir, ordenar y buscar, propiedades y capturas de Steam.
   En WSL no hay `bsdtar` (y no se instaló nada): 7z/RAR/zst se probaron con un `bsdtar` simulado.
 
 ## Pendiente de validar en una Steam Deck
+
+- 0.4.1: si los AppImage ya se muestran con el lanzador y, si no, qué dice el aviso «se cerró»
+  (`RegisterForAppLifetimeNotifications` con el app id del acceso directo).
 
 - 0.4.0: que exista `/usr/bin/bsdtar` y abra 7z, RAR y .tar.zst reales; que los nombres de juego salgan
   de `appStore` en la pestaña Capturas; miniaturas de Steam (`screenshots/thumbnails`).
