@@ -9,6 +9,9 @@ from .places import PLACES
 VIEWS = ("list", "details", "small", "medium", "large")
 DEFAULT_VIEWS = {"downloads": "details", "documents": "details", "pictures": "medium", "music": "details"}
 MAX_SHORTCUTS = 200
+SORTS = ("name", "name-desc", "date", "date-desc", "size", "size-desc")
+# Downloads fills up: newest first there.
+DEFAULT_SORTS = {"downloads": "date-desc", "documents": "name", "pictures": "name", "music": "name"}
 
 
 def valid_shortcut(key, app_id):
@@ -17,21 +20,25 @@ def valid_shortcut(key, app_id):
 
 def load(path):
     views = dict(DEFAULT_VIEWS)
+    sorts = dict(DEFAULT_SORTS)
     shortcuts = {}
     try:
         data = json.loads(Path(path).read_text(encoding="utf8"))
     except (OSError, ValueError):
-        return {"views": views, "shortcuts": shortcuts}
+        return {"views": views, "sorts": sorts, "shortcuts": shortcuts}
     data = data if isinstance(data, dict) else {}
     stored = data.get("views")
     if isinstance(stored, dict):
         views.update({key: value for key, value in stored.items() if key in PLACES and value in VIEWS})
+    stored = data.get("sorts")
+    if isinstance(stored, dict):
+        sorts.update({key: value for key, value in stored.items() if key in PLACES and value in SORTS})
     # Steam shortcut of each AppImage program (by name without version), so new versions reuse it.
     stored = data.get("shortcuts")
     if isinstance(stored, dict):
         shortcuts.update({key: value for key, value in list(stored.items())[:MAX_SHORTCUTS]
                           if valid_shortcut(key, value)})
-    return {"views": views, "shortcuts": shortcuts}
+    return {"views": views, "sorts": sorts, "shortcuts": shortcuts}
 
 
 def save(path, settings):

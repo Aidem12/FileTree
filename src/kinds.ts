@@ -21,7 +21,7 @@ const GROUPS: [IconType, string[]][] = [
   [FaFileImage, [...IMAGE_EXTENSIONS, "svg", "heic", "tif", "tiff"]],
   [FaFileAudio, ["mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma"]],
   [FaFileVideo, ["mp4", "mkv", "webm", "avi", "mov", "m4v"]],
-  [FaFileArchive, ["zip", "7z", "rar", "tar", "gz", "xz", "zst", "bz2", "iso"]],
+  [FaFileArchive, ["zip", "7z", "rar", "tar", "gz", "xz", "zst", "zstd", "bz2", "tgz", "txz", "tzst", "tbz2", "iso"]],
   [FaFilePdf, ["pdf"]],
   [FaFileAlt, [...TEXT_EXTENSIONS, "doc", "docx", "odt"]],
 ];
@@ -35,6 +35,14 @@ export const isImage = (entry: { name: string; kind: Kind }) =>
   entry.kind === "file" && IMAGE_EXTENSIONS.includes(extension(entry.name));
 export const isText = (entry: { name: string; kind: Kind }) =>
   entry.kind === "file" && TEXT_EXTENSIONS.includes(extension(entry.name));
+
+// Same list as backend/archives.py SUFFIXES.
+const ARCHIVES = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar", ".zip", ".7z", ".rar",
+  ".tar.zst", ".tar.zstd", ".tzst"];
+export const isArchive = (entry: { name: string; kind: Kind }) => {
+  const lower = entry.name.toLowerCase();
+  return entry.kind === "file" && ARCHIVES.some(suffix => lower.endsWith(suffix) && lower.length > suffix.length);
+};
 
 // AppImage programs open through Steam (see programs.tsx).
 export const isProgram = (entry: { name: string; kind: Kind }) =>

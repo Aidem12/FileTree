@@ -37,13 +37,21 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
   ≤ 256 KB, at most 4000 in `DECKY_PLUGIN_RUNTIME_DIR/thumbnails`).
 - `backend/settings.py`: view per place (`list`, `details`, `small`, `medium`, `large`) and the Steam
   shortcut of each AppImage program.
+- `backend/archives.py`: `Extraction` (same interface as `Transfer`): checks every entry before writing,
+  staging folder, free-space guard, links created last and only inside, `clean()` after bsdtar.
+  ZIP/TAR by Python; 7z, RAR and TAR + zstd by `/usr/bin/bsdtar` (libarchive, part of SteamOS) with
+  a clean environment (no Decky `LD_LIBRARY_PATH`).
+- `backend/properties.py`: totals without following links; stops after 20 s or 1 000 000 entries.
+- `backend/screenshots.py`: read-only Steam screenshots in `~/.local/share/Steam/userdata/*/760/remote`.
 - `backend/programs.py`: AppImage check (name, ELF header, not a link, not on a `noexec` drive),
   owner execute bit, and the program title without version or architecture.
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
 - `src/api.ts`: backend calls and types. `src/kinds.ts`: icons and image/text extensions.
 - `src/views.tsx`: list, details and icon grids (rows of tiles), thumbnails made one at a time.
 - `src/editor.tsx`: line editor (Enter splits, Backspace at the start joins, drafts kept in memory).
-- `src/viewer.tsx`: image viewer.
+- `src/viewer.tsx`: image viewer (folders and screenshots: `load`, optional `onTrash` and `actions`).
+- `src/details.tsx`: order, search filter and the Properties dialog.
+- `src/shots.tsx`: Steam screenshots tab (games, grid with Steam's own thumbnails, copy to Pictures).
 - `src/programs.tsx`: warning dialog and the Steam shortcut (`SteamClient.Apps.AddShortcut` / `RunGame`).
   Gaming Mode only shows programs Steam started, so the backend never runs them.
 - `src/modals.tsx`: text prompt and shared styles. `src/names.ts`: name check mirrored from `clean_name`.
@@ -62,6 +70,10 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `read_text(place, path, name)`, `write_text(place, path, name, lines, format, version | None)`,
   `create_text_file(place, path, name)`.
 - `read_image(place, path, name)`, `get_thumbnail(...)`, `store_thumbnail(..., url)`.
+- `set_sort(place, sort)`, `get_properties(place, path, names)`, `start_extract(place, path, name)`
+  (uses the transfer slot; kind `extract`, status has `result`).
+- `list_screenshot_games()`, `list_screenshots(app)`, `read_screenshot(app, id, thumbnail)`,
+  `copy_screenshots(app, ids | None, base, game)` (screenshot id: `"<user>/<file>"`).
 - `prepare_program(place, path, name)` → `{path, folder, title, key, shortcut}`,
   `remember_shortcut(key, app_id)`.
 - Event: `transfer_finished(kind, state, finished, items, folder, error, error_name, single_name)`.
@@ -72,6 +84,8 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - Paths are `(place, [names])`; never accept absolute paths from the frontend.
 - Never follow symbolic links; never overwrite; copies go through a hidden partial name.
 - Deleting goes through the Trash; permanent deletion only inside the Trash with confirmation.
+- Archives: refuse the whole archive on any unsafe entry; never write through links; clean up on failure.
+- Screenshots: read only; ids are validated as digits + a plain file name; links are ignored.
 - Programs: only AppImages, only after the warning dialog, run by Steam as the user. The backend never
   executes anything and only sets the owner's execute bit.
 - No external services, telemetry or credentials.

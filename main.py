@@ -5,11 +5,14 @@ import shutil
 
 import decky
 
+from backend.archives import Extraction
 from backend.fileops import FileError, Folders, Transfer, create_folder, listing, os_error, rename
 from backend import settings as prefs
 from backend.images import Thumbnails, read_image
 from backend.places import PLACES, resolve_places
 from backend.programs import prepare as prepare_program
+from backend.properties import properties
+from backend.screenshots import Screenshots, safe_folder_name
 from backend.textfile import create_text_file, read_text, write_text
 from backend.trash import Trash
 
@@ -33,6 +36,7 @@ class Plugin:
         self.folders = Folders(resolve_places(home))
         self.trash = Trash(home)
         self.thumbnails = Thumbnails(os.path.join(runtime_dir, "thumbnails"))
+        self.screenshots = Screenshots(home)
         self.settings_path = os.path.join(settings_dir, "settings.json")
         self.settings = prefs.load(self.settings_path)
         self.transfer = None
@@ -67,6 +71,63 @@ class Plugin:
         self.settings["views"][place] = view
         await self._safely(prefs.save, self.settings_path, self.settings)
         return self.settings
+
+    async def set_sort(self, place, sort):
+        if place not in PLACES or sort not in prefs.SORTS:
+            return failure(FileError("not_allowed"))
+        self.settings["sorts"][place] = sort
+        await self._safely(prefs.save, self.settings_path, self.settings)
+        return self.settings
+
+    async def get_properties(self, place, path, names):
+        return await self._safely(
+            lambda: properties([self.folders.entry(place, path, name) for name in names_of(names)]))
+
+    async def start_extract(self, place, path, name):
+        if self.busy():
+            return {"error": "busy", "name": ""}
+        job = await self._safely(lambda: Extraction(self.folders.entry(place, path, name),
+                                                    self.folders.folder(place, path)))
+        return self._start(job, place, path)
+
+    async def list_screenshot_games(self):
+        return await self._safely(lambda: {"games": self.screenshots.games()})
+
+    async def list_screenshots(self, app):
+        return await self._safely(lambda: {"app": app, "shots": self.screenshots.shots(app)})
+
+    async def read_screenshot(self, app, shot, thumbnail):
+        if type(thumbnail) is not bool:
+            return failure(FileError("not_allowed"))
+        return await self._safely(lambda: read_image(self.screenshots.path(app, shot, thumbnail)))
+
+    async def copy_screenshots(self, app, shots, base, game):
+        """Copy screenshots (or all of a game with shots=None) to Pictures/<base>/<game>; never moves them."""
+        if self.busy():
+            return {"error": "busy", "name": ""}
+
+        def prepare():
+            ids = [shot["id"] for shot in self.screenshots.shots(app)] if shots is None else names_of(shots)
+            items = [self.screenshots.path(app, shot) for shot in ids]
+            folder = self.folders.folder("pictures", [])
+            names = [safe_folder_name(base, "Steam Screenshots"), safe_folder_name(game, app)]
+            for name in names:
+                folder = folder / name
+                if not os.path.lexists(folder):
+                    os.mkdir(folder)
+                elif os.path.islink(folder) or not os.path.isdir(folder):
+                    raise FileError("exists", name)
+            # Copying again only adds new screenshots.
+            new = [item for item in items if not (os.path.isfile(folder / item.name)
+                                                  and os.path.getsize(folder / item.name) == os.path.getsize(item))]
+            if not new:
+                raise FileError("already_copied", names[1])
+            return Transfer("copy", new, folder, self.folders), names
+        prepared = await self._safely(prepare)
+        if isinstance(prepared, dict):
+            return prepared
+        job, names = prepared
+        return self._start(job, "pictures", names)
 
     async def prepare_program(self, place, path, name):
         def work():
@@ -133,8 +194,21 @@ class Plugin:
             return {"count": moved}
         return await self._safely(work)
 
+    def busy(self):
+        return self.transfer is not None and self.transfer.state == "running"
+
+    def _start(self, job, to_place, to_path):
+        """Run a prepared Transfer or Extraction (or return the failure that preparing it gave)."""
+        if isinstance(job, dict):
+            return job
+        if self.busy():
+            return {"error": "busy", "name": ""}
+        self.transfer = job
+        self.task = asyncio.create_task(self._run(job, to_place, to_path))
+        return job.status()
+
     async def start_transfer(self, kind, place, path, names, to_place, to_path):
-        if self.transfer is not None and self.transfer.state == "running":
+        if self.busy():
             return {"error": "busy", "name": ""}
 
         def prepare():
@@ -150,7 +224,9 @@ class Plugin:
     async def _run(self, transfer, to_place, to_path):
         state = await asyncio.to_thread(transfer.run)
         status = transfer.status()
-        folder = "/".join([self.folders.places[to_place].name, *to_path])
+        # An extraction ends in a new folder (or file) inside the destination.
+        extra = [transfer.result] if getattr(transfer, "result", "") else []
+        folder = "/".join([self.folders.places[to_place].name, *to_path, *extra])
         with contextlib.suppress(Exception):
             single = transfer.items[0].name if len(transfer.items) == 1 else ""
             await decky.emit("transfer_finished", transfer.kind, state, status["finished"],

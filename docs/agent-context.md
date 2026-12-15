@@ -31,7 +31,13 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.0 (pedido del dueño): descomprimir, ordenar y buscar, propiedades y capturas de Steam.
+  En WSL no hay `bsdtar` (y no se instaló nada): 7z/RAR/zst se probaron con un `bsdtar` simulado.
+
 ## Pendiente de validar en una Steam Deck
+
+- 0.4.0: que exista `/usr/bin/bsdtar` y abra 7z, RAR y .tar.zst reales; que los nombres de juego salgan
+  de `appStore` en la pestaña Capturas; miniaturas de Steam (`screenshots/thumbnails`).
 
 - 0.3.0: que `AddShortcut` + `RunGame` abran el AppImage en pantalla, que no se dupliquen accesos y que
   el nombre salga bien en la biblioteca.

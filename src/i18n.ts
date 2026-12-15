@@ -1,6 +1,8 @@
 // User-facing text. The language follows Steam; without a translation, English is used.
 
 export type PlaceKey = "downloads" | "documents" | "pictures" | "music";
+export type SortKey = "name" | "name-desc" | "date" | "date-desc" | "size" | "size-desc";
+type TransferKey = "copy" | "move" | "extract";
 
 export type Strings = {
   places: Record<PlaceKey, string>;
@@ -55,13 +57,13 @@ export type Strings = {
     cannotUndo: string;
   };
   transfer: {
-    running: Record<"copy" | "move", (name: string) => string>;
+    running: Record<TransferKey, (name: string) => string>;
     cancel: string;
-    done: Record<"copy" | "move", (what: string, count: number) => string>;
+    done: Record<TransferKey, (what: string, count: number) => string>;
     to: (folder: string) => string;
-    cancelled: Record<"copy" | "move", string>;
+    cancelled: Record<TransferKey, string>;
     cancelledBody: (finished: number, total: number) => string;
-    failed: Record<"copy" | "move", (name: string) => string>;
+    failed: Record<TransferKey, (name: string) => string>;
   };
   views: { label: string; list: string; details: string; small: string; medium: string; large: string };
   columns: { name: string; type: string; size: string; modified: string };
@@ -122,6 +124,23 @@ export type Strings = {
     opening: (title: string) => string;
     added: (title: string) => string;
   };
+  sort: { label: string } & Record<SortKey, string>;
+  filter: {
+    button: string; title: string; label: string; clear: string;
+    active: (text: string, shown: number, total: number) => string;
+  };
+  properties: {
+    menu: string; title: string; close: string; calculating: string; name: string; location: string; type: string;
+    size: string; contains: string; modified: string; partial: string;
+    bytes: (count: number) => string; contents: (files: number, folders: number) => string;
+    links: (count: number) => string; kinds: Record<"file" | "folder" | "link", string>;
+  };
+  extract: { menu: string; checking: (name: string) => string };
+  shots: {
+    tab: string; title: string; readOnly: string; empty: string; noShots: string; game: (app: string) => string;
+    summary: (count: number, size: string, date: string) => string; copyAll: string;
+    copySelected: (count: number) => string; copyOne: string; baseFolder: string; started: (count: number) => string;
+  };
   errors: Record<string, (name: string) => string>;
 };
 
@@ -176,13 +195,16 @@ const en: Strings = {
     cannotUndo: "This cannot be undone.",
   },
   transfer: {
-    running: { copy: (name) => `Copying ${name}`, move: (name) => `Moving ${name}` },
+    running: { copy: (name) => `Copying ${name}`, move: (name) => `Moving ${name}`,
+      extract: (name) => `Extracting ${name}` },
     cancel: "Cancel",
-    done: { copy: (what) => `${what} copied`, move: (what) => `${what} moved` },
+    done: { copy: (what) => `${what} copied`, move: (what) => `${what} moved`,
+      extract: (what) => `${what} extracted` },
     to: (folder) => `To ${folder}`,
-    cancelled: { copy: "Copy cancelled", move: "Move cancelled" },
+    cancelled: { copy: "Copy cancelled", move: "Move cancelled", extract: "Extraction cancelled" },
     cancelledBody: (finished, total) => `${finished} of ${total} finished · nothing half-copied left`,
-    failed: { copy: (name) => `Could not copy ${name}`, move: (name) => `Could not move ${name}` },
+    failed: { copy: (name) => `Could not copy ${name}`, move: (name) => `Could not move ${name}`,
+      extract: (name) => `Could not extract ${name}` },
   },
   views: { label: "View", list: "List", details: "Details", small: "Small icons", medium: "Medium icons", large: "Large icons" },
   columns: { name: "Name", type: "Type", size: "Size", modified: "Modified" },
@@ -230,6 +252,33 @@ const en: Strings = {
     previous: "Previous", next: "Next", close: "Close",
     hint: "L1 / R1: previous / next",
   },
+  sort: {
+    label: "Order", name: "Name A–Z", "name-desc": "Name Z–A", "date-desc": "Newest", date: "Oldest",
+    "size-desc": "Largest", size: "Smallest",
+  },
+  filter: {
+    button: "Search", title: "Search in this folder", label: "Part of the name", clear: "Clear search",
+    active: (text, shown, total) => `“${text}”: ${shown} of ${total}`,
+  },
+  properties: {
+    menu: "Properties", title: "Properties", close: "Close", calculating: "Counting…", name: "Name",
+    location: "Location", type: "Type", size: "Size", contains: "Contains", modified: "Modified",
+    partial: "Very large folder: the count stopped early.",
+    bytes: (count) => `${count.toLocaleString("en")} bytes`,
+    contents: (files, folders) => `${files} ${files === 1 ? "file" : "files"}, ${folders} ${folders === 1 ? "folder" : "folders"}`,
+    links: (count) => `${count} ${count === 1 ? "link" : "links"} (not followed)`,
+    kinds: { file: "File", folder: "Folder", link: "Link" },
+  },
+  extract: { menu: "Extract here", checking: (name) => `Checking ${name}…` },
+  shots: {
+    tab: "Screenshots", title: "Steam screenshots", readOnly: "Read only: nothing is deleted or changed here.",
+    empty: "No Steam screenshots yet. Take one with STEAM + R1.", noShots: "This game has no screenshots.",
+    game: (app) => `Game ${app}`,
+    summary: (count, size, date) => `${count} ${count === 1 ? "screenshot" : "screenshots"} · ${size} · ${date}`,
+    copyAll: "Copy all to Pictures", copySelected: (count) => `Copy ${count} to Pictures`, copyOne: "Copy to Pictures",
+    baseFolder: "Steam Screenshots",
+    started: (count) => `Copying ${count} ${count === 1 ? "screenshot" : "screenshots"} to Pictures…`,
+  },
   program: {
     open: "Open",
     add: "Add to Steam",
@@ -257,6 +306,13 @@ const en: Strings = {
     not_found: (name) => `${name || "The item"} no longer exists.`,
     not_allowed: () => "That location is outside FileTree's folders.",
     not_program: (name) => `${name} is not an AppImage program.`,
+    unsafe_archive: (name) => `An entry (${name}) tries to write outside the folder. For safety nothing was extracted.`,
+    encrypted: (name) => `${name} has a password; FileTree does not open password-protected archives.`,
+    bad_archive: (name) => `${name} is damaged or not a valid archive.`,
+    not_archive: (name) => `${name} is not a supported archive.`,
+    no_tool: () => "The system tool bsdtar, needed for this format, is missing.",
+    too_many: (name) => `${name} has too many entries (more than 200,000).`,
+    already_copied: (name) => `The screenshots of ${name} are already in Pictures.`,
     noexec: (name) => `${name} is on a drive that does not allow running programs.`,
     steam: () => "Steam did not accept the shortcut. Try again.",
     link: (name) => `${name} is a link to another place; FileTree does not open links.`,
@@ -331,16 +387,19 @@ const es: Strings = {
     cannotUndo: "No se puede deshacer.",
   },
   transfer: {
-    running: { copy: (name) => `Copiando ${name}`, move: (name) => `Moviendo ${name}` },
+    running: { copy: (name) => `Copiando ${name}`, move: (name) => `Moviendo ${name}`,
+      extract: (name) => `Descomprimiendo ${name}` },
     cancel: "Cancelar",
     done: {
       copy: (what, count) => `${what} ${count === 1 ? "copiado" : "copiados"}`,
       move: (what, count) => `${what} ${count === 1 ? "movido" : "movidos"}`,
+      extract: (what) => `${what} descomprimido`,
     },
     to: (folder) => `A ${folder}`,
-    cancelled: { copy: "Copia cancelada", move: "Movimiento cancelado" },
+    cancelled: { copy: "Copia cancelada", move: "Movimiento cancelado", extract: "Descompresión cancelada" },
     cancelledBody: (finished, total) => `${finished} de ${total} terminados · no queda nada a medias`,
-    failed: { copy: (name) => `No se pudo copiar ${name}`, move: (name) => `No se pudo mover ${name}` },
+    failed: { copy: (name) => `No se pudo copiar ${name}`, move: (name) => `No se pudo mover ${name}`,
+      extract: (name) => `No se pudo descomprimir ${name}` },
   },
   views: { label: "Vista", list: "Lista", details: "Detalles", small: "Iconos pequeños", medium: "Iconos medianos", large: "Iconos grandes" },
   columns: { name: "Nombre", type: "Tipo", size: "Tamaño", modified: "Modificado" },
@@ -388,6 +447,33 @@ const es: Strings = {
     previous: "Anterior", next: "Siguiente", close: "Cerrar",
     hint: "L1 / R1: anterior / siguiente",
   },
+  sort: {
+    label: "Orden", name: "Nombre A–Z", "name-desc": "Nombre Z–A", "date-desc": "Recientes", date: "Antiguos",
+    "size-desc": "Más grandes", size: "Más pequeños",
+  },
+  filter: {
+    button: "Buscar", title: "Buscar en esta carpeta", label: "Parte del nombre", clear: "Quitar búsqueda",
+    active: (text, shown, total) => `«${text}»: ${shown} de ${total}`,
+  },
+  properties: {
+    menu: "Propiedades", title: "Propiedades", close: "Cerrar", calculating: "Contando…", name: "Nombre",
+    location: "Ubicación", type: "Tipo", size: "Tamaño", contains: "Contiene", modified: "Modificado",
+    partial: "Carpeta muy grande: el conteo se detuvo antes de terminar.",
+    bytes: (count) => `${count.toLocaleString("es")} bytes`,
+    contents: (files, folders) => `${files} ${files === 1 ? "archivo" : "archivos"}, ${folders} ${folders === 1 ? "carpeta" : "carpetas"}`,
+    links: (count) => `${count} ${count === 1 ? "enlace" : "enlaces"} (no se siguen)`,
+    kinds: { file: "Archivo", folder: "Carpeta", link: "Enlace" },
+  },
+  extract: { menu: "Descomprimir aquí", checking: (name) => `Revisando ${name}…` },
+  shots: {
+    tab: "Capturas", title: "Capturas de Steam", readOnly: "Solo lectura: aquí no se borra ni se cambia nada.",
+    empty: "Todavía no hay capturas de Steam. Se hacen con STEAM + R1.", noShots: "Este juego no tiene capturas.",
+    game: (app) => `Juego ${app}`,
+    summary: (count, size, date) => `${count} ${count === 1 ? "captura" : "capturas"} · ${size} · ${date}`,
+    copyAll: "Copiar todas a Imágenes", copySelected: (count) => `Copiar ${count} a Imágenes`,
+    copyOne: "Copiar a Imágenes", baseFolder: "Capturas de Steam",
+    started: (count) => `Copiando ${count} ${count === 1 ? "captura" : "capturas"} a Imágenes…`,
+  },
   program: {
     open: "Abrir",
     add: "Añadir a Steam",
@@ -415,6 +501,13 @@ const es: Strings = {
     not_found: (name) => `${name || "El elemento"} ya no existe.`,
     not_allowed: () => "Esa ubicación está fuera de las carpetas de FileTree.",
     not_program: (name) => `${name} no es un programa AppImage.`,
+    unsafe_archive: (name) => `Un elemento (${name}) intenta escribir fuera de la carpeta. Por seguridad no se extrajo nada.`,
+    encrypted: (name) => `${name} tiene contraseña; FileTree no abre archivos con contraseña.`,
+    bad_archive: (name) => `${name} está dañado o no es un archivo comprimido válido.`,
+    not_archive: (name) => `${name} no es un archivo comprimido compatible.`,
+    no_tool: () => "Falta la herramienta del sistema bsdtar, necesaria para este formato.",
+    too_many: (name) => `${name} tiene demasiados elementos (más de 200 000).`,
+    already_copied: (name) => `Las capturas de ${name} ya están en Imágenes.`,
     noexec: (name) => `${name} está en una unidad que no permite ejecutar programas.`,
     steam: () => "Steam no aceptó el acceso directo. Inténtalo de nuevo.",
     link: (name) => `${name} es un enlace a otro sitio; FileTree no abre enlaces.`,

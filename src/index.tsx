@@ -5,33 +5,40 @@ import {
 } from "@decky/ui";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
-  FaArrowUp, FaCheckSquare, FaEye, FaFileMedical, FaFolderOpen, FaFolderPlus, FaPaste, FaTimes, FaTrash,
-  FaTrashRestore,
+  FaArrowUp, FaCamera, FaCheckSquare, FaCopy, FaEye, FaFileMedical, FaFolderOpen, FaFolderPlus, FaPaste, FaSearch,
+  FaSortAmountDown, FaTimes, FaTrash, FaTrashRestore,
 } from "react-icons/fa";
 import {
   Entry, FileRef, Folder, Listing, Places, Transfer, TransferKind, TrashEntry, TrashListing, ViewMode,
   cancelTransfer, createFolder, createTextFile, deleteFromTrash, emptyTrash, getPlaces, getSettings, getTransfer,
-  isFailure, listFolder, listTrash, moveToTrash, renameItem, restoreFromTrash, setView, settle, startTransfer,
+  isFailure, listFolder, listTrash, moveToTrash, readImage, readScreenshot, renameItem, restoreFromTrash, setSort,
+  setView, settle, startExtract, startTransfer,
 } from "./api";
+import { PropertiesBody, filterEntries, sortEntries } from "./details";
 import { Editor } from "./editor";
-import { PlaceKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
-import { PLACE_ICONS, iconFor, isImage, isProgram, isText } from "./kinds";
+import { PlaceKey, SortKey, describe, errorText, formatBytes, loadSteamLanguage, strings } from "./i18n";
+import { PLACE_ICONS, iconFor, isArchive, isImage, isProgram, isText } from "./kinds";
 import { FOCUS_CSS, Notice, PromptModal } from "./modals";
 import { confirmProgram } from "./programs";
+import { ShotsPage, copyShots, shotName } from "./shots";
 import { Viewer } from "./viewer";
 import { EntryView } from "./views";
 
 const ROUTE = "/filetree";
 const PLACES: PlaceKey[] = ["downloads", "documents", "pictures", "music"];
 const VIEW_MODES: ViewMode[] = ["list", "details", "small", "medium", "large"];
+const SORTS: SortKey[] = ["name", "name-desc", "date-desc", "date", "size-desc", "size"];
 // L1 / R1 go through the tabs in this order.
-const TABS: (PlaceKey | "trash")[] = [...PLACES, "trash"];
+type Tab = PlaceKey | "shots" | "trash";
+const TABS: Tab[] = [...PLACES, "shots", "trash"];
 const BUMPER_LEFT = 5;
 const BUMPER_RIGHT = 6;
 
-type View = Folder | { trash: true } | { editor: FileRef; back: Folder }
-  | { viewer: Folder; names: string[]; index: number };
-type Clip = Folder & { kind: TransferKind; names: string[] };
+// Steam screenshots: the list of games, or the screenshots of one game.
+type ShotsView = { shots: true; app?: string };
+type View = Folder | { trash: true } | ShotsView | { editor: FileRef; back: Folder }
+  | { viewer: Folder | { app: string }; names: string[]; index: number };
+type Clip = Folder & { kind: Exclude<TransferKind, "extract">; names: string[] };
 
 const isFolderView = (view: View): view is Folder => "place" in view;
 
@@ -53,6 +60,7 @@ function TransferBar({ transfer }: { transfer: Transfer }) {
   return <Focusable style={{ display: "flex", alignItems: "center", gap: 12, margin: "8px 0" }}>
     <div style={{ flex: 1 }}>
       <ProgressBarWithInfo nProgress={transfer.total ? transfer.done * 100 / transfer.total : 0} nTransitionSec={0.4}
+        indeterminate={!transfer.total}
         sOperationText={t.transfer.running[transfer.kind](transfer.current || "…")}
         sTimeRemaining={`${formatBytes(transfer.done)} / ${formatBytes(transfer.total)}`} />
     </div>
@@ -66,6 +74,9 @@ function FileTreePage() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [trash, setTrash] = useState<TrashListing | null>(null);
   const [modes, setModes] = useState<Record<PlaceKey, ViewMode> | null>(null);
+  const [sorts, setSorts] = useState<Record<PlaceKey, SortKey> | null>(null);
+  const [filter, setFilter] = useState("");
+  const lastFolder = useRef("");
   const [selected, setSelected] = useState<string[]>([]);
   const [clip, setClipState] = useState<Clip | null>(savedClip);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
@@ -97,12 +108,20 @@ function FileTreePage() {
 
   useEffect(() => {
     mounted.current = true;
-    void settle(getSettings()).then(value => { if (mounted.current && !isFailure(value)) setModes(value.views); });
+    void settle(getSettings()).then(value => {
+      if (mounted.current && !isFailure(value)) { setModes(value.views); setSorts(value.sorts); }
+    });
     void settle(getTransfer()).then(value => {
       if (mounted.current && value && !isFailure(value) && value.state === "running") setTransfer(value);
     });
     return () => { mounted.current = false; };
   }, []);
+
+  // The search is for one folder: it ends when another folder opens (not when an image or file is opened).
+  const where = isFolderView(view) ? `${view.place}/${view.path.join("/")}` : "";
+  useEffect(() => {
+    if (where && where !== lastFolder.current) { lastFolder.current = where; setFilter(""); }
+  }, [where]);
 
   useEffect(() => {
     if (isFolderView(view) || "trash" in view) {
@@ -140,8 +159,28 @@ function FileTreePage() {
     const returnTo = view.back;
     body = <Editor file={view.editor} onClose={() => go(returnTo)} />;
   } else if ("viewer" in view) {
-    const returnTo = view.viewer;
-    body = <Viewer folder={view.viewer} names={view.names} start={view.index} onClose={() => go(returnTo)} />;
+    const source = view.viewer;
+    if ("place" in source) {
+      body = <Viewer names={view.names} start={view.index} onClose={() => go(source)}
+        load={name => readImage(source.place, source.path, name)}
+        onTrash={name => moveToTrash(source.place, source.path, [name])} />;
+    } else {
+      body = <Viewer names={view.names} start={view.index} onClose={() => go({ shots: true, app: source.app })}
+        load={id => readScreenshot(source.app, id, false)} label={shotName}
+        actions={[{ label: t.shots.copyOne, icon: <FaCopy />, run: async id => {
+          const result = await copyShots(source.app, [id]);
+          if (typeof result === "string") return result;
+          setTransfer(result);
+          return t.shots.started(1);
+        } }]} />;
+    }
+  } else if ("shots" in view) {
+    body = <ShotsPage key={view.app ?? "games"} app={view.app} running={running} message={message}
+      status={transfer && running ? <TransferBar transfer={transfer} /> : null} report={setMessage}
+      onStarted={(started, count) => { setTransfer(started); setMessage(t.shots.started(count)); }}
+      openGame={app => go({ shots: true, app })}
+      view={(app, ids, index) => go({ viewer: { app }, names: ids, index })} />;
+    if (view.app) back = () => go({ shots: true });
   } else if ("trash" in view) {
     const entries = trash?.entries ?? [];
     const size = formatBytes(trash?.size ?? 0);
@@ -185,13 +224,15 @@ function FileTreePage() {
     </>;
   } else {
     const folder: Folder = view;
-    const entries = listing && listing.place === folder.place && listing.path.join("/") === folder.path.join("/")
+    const all = listing && listing.place === folder.place && listing.path.join("/") === folder.path.join("/")
       ? listing.entries : [];
     const mode = modes?.[folder.place] ?? "details";
+    const sort = sorts?.[folder.place] ?? "name";
+    const entries = filterEntries(sortEntries(all, sort), filter);
     const targets = (entry: Entry) => selected.length && selected.includes(entry.name) ? selected : [entry.name];
     const toggle = (entry: Entry) => setSelected(current =>
       current.includes(entry.name) ? current.filter(item => item !== entry.name) : [...current, entry.name]);
-    const take = (kind: TransferKind, names: string[]) => {
+    const take = (kind: Clip["kind"], names: string[]) => {
       setClip({ kind, place: folder.place, path: folder.path, names });
       setSelected([]);
       setMessage(t.clipboard[kind](describe(names)));
@@ -225,15 +266,30 @@ function FileTreePage() {
     const open = (entry: Entry) => go({ place: folder.place, path: [...folder.path, entry.name] });
     const program = (entry: Entry, run: boolean) => confirmProgram({ ...folder, name: entry.name }, run,
       text => { if (mounted.current) setMessage(text); });
+    const extract = async (entry: Entry) => {
+      setMessage(t.extract.checking(entry.name));
+      const result = await settle(startExtract(folder.place, folder.path, entry.name));
+      if (!mounted.current) return;
+      if (isFailure(result)) { setMessage(errorText(result.error, result.name || entry.name)); return; }
+      setMessage("");
+      setTransfer(result);
+    };
+    const showProperties = (names: string[]) => showModal(<ConfirmModal bAlertDialog strTitle={t.properties.title}
+      strDescription={<PropertiesBody folder={folder} names={names} location={location} />}
+      strOKButtonText={t.properties.close} />);
+    const search = () => showModal(<PromptModal title={t.filter.title} label={t.filter.label} initial={filter}
+      okText={t.filter.button} names={false} onSave={text => setFilter(text.trim())} />);
     const menu = (entry: Entry, target?: EventTarget) => {
       const names = targets(entry);
       const one = names.length === 1;
       showContextMenu(<Menu label={describe(names)}>
+        {one && isArchive(entry) &&
+          <MenuItem disabled={running} onSelected={() => void extract(entry)}>{t.extract.menu}</MenuItem>}
         {one && entry.kind === "folder" && <MenuItem onSelected={() => open(entry)}>{t.menu.open}</MenuItem>}
         {one && isImage(entry) && <MenuItem onSelected={() => viewImage(entry)}>{t.viewImage}</MenuItem>}
         {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, true)}>{t.program.open}</MenuItem>}
         {one && isProgram(entry) && <MenuItem onSelected={() => program(entry, false)}>{t.program.add}</MenuItem>}
-        {one && entry.kind === "file" && !isImage(entry) && !isProgram(entry) &&
+        {one && entry.kind === "file" && !isImage(entry) && !isProgram(entry) && !isArchive(entry) &&
           <MenuItem onSelected={() => edit(entry.name)}>{t.openEditor}</MenuItem>}
         <MenuItem onSelected={() => toggle(entry)}>
           {selected.includes(entry.name) ? t.menu.unselect : t.menu.select}
@@ -241,6 +297,7 @@ function FileTreePage() {
         <MenuItem disabled={running} onSelected={() => take("copy", names)}>{t.menu.copy}</MenuItem>
         <MenuItem disabled={running} onSelected={() => take("move", names)}>{t.menu.move}</MenuItem>
         {one && <MenuItem onSelected={() => rename(entry)}>{t.menu.rename}</MenuItem>}
+        <MenuItem onSelected={() => showProperties(names)}>{t.properties.menu}</MenuItem>
         <MenuItem tone="destructive" onSelected={() => trashItems(names)}>{t.menu.trash}</MenuItem>
       </Menu>, target ?? window);
     };
@@ -258,6 +315,13 @@ function FileTreePage() {
         if (mounted.current && !isFailure(saved)) setModes(saved.views);
       }}>{item === mode ? "✓ " : ""}{t.views[item]}</MenuItem>)}
     </Menu>, target ?? window);
+    const chooseSort = (target?: EventTarget) => showContextMenu(<Menu label={t.sort.label}>
+      {SORTS.map(item => <MenuItem key={item} selected={item === sort} onSelected={async () => {
+        setSorts(current => current && { ...current, [folder.place]: item });
+        const saved = await settle(setSort(folder.place, item));
+        if (mounted.current && !isFailure(saved)) setSorts(saved.sorts);
+      }}>{item === sort ? "✓ " : ""}{t.sort[item]}</MenuItem>)}
+    </Menu>, target ?? window);
     if (folder.path.length) back = () => go({ place: folder.place, path: folder.path.slice(0, -1) });
     const location = [t.places[folder.place], ...folder.path].join(" / ");
 
@@ -271,6 +335,9 @@ function FileTreePage() {
           <FaArrowUp /> {t.up}</DialogButton>}
         <DialogButton style={smallButton} onClick={event => chooseView(event.currentTarget ?? undefined)}>
           <FaEye /> {t.views.label}: {t.views[mode]}</DialogButton>
+        <DialogButton style={smallButton} onClick={event => chooseSort(event.currentTarget ?? undefined)}>
+          <FaSortAmountDown /> {t.sort.label}: {t.sort[sort]}</DialogButton>
+        <DialogButton style={smallButton} onClick={search}><FaSearch /> {t.filter.button}</DialogButton>
         <DialogButton style={smallButton} onClick={newFolder}><FaFolderPlus /> {t.newFolder}</DialogButton>
         <DialogButton style={smallButton} onClick={newText}><FaFileMedical /> {t.newTextFile}</DialogButton>
       </Focusable>
@@ -284,19 +351,22 @@ function FileTreePage() {
             <FaTimes /> {t.cancelPaste}</DialogButton>}
           {selected.length > 0 && <DialogButton style={smallButton} onClick={() => setSelected([])}>
             <FaCheckSquare /> {t.clearSelection(selected.length)}</DialogButton>}
-          {message && <div style={{ flex: 1, minWidth: 0, fontSize: 14, opacity: .85, overflow: "hidden",
-            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{message}</div>}
+          {filter && <DialogButton style={smallButton} onClick={() => setFilter("")}>
+            <FaTimes /> {t.filter.clear}</DialogButton>}
+          {(message || filter) && <div style={{ flex: 1, minWidth: 0, fontSize: 14, opacity: .85, overflow: "hidden",
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+            {message || t.filter.active(filter, entries.length, all.length)}</div>}
         </>}
       </Focusable>
       {!listing && !message && <div style={{ opacity: .7, padding: 12 }}>{t.loading}</div>}
-      {listing && !entries.length && <div style={{ opacity: .7, padding: 12 }}>{t.empty}</div>}
+      {listing && !all.length && <div style={{ opacity: .7, padding: 12 }}>{t.empty}</div>}
       <EntryView mode={mode} folder={folder} entries={entries} selected={selected}
         onActivate={activate} onOptions={menu} onToggle={toggle} />
       {listing?.truncated && <div style={{ opacity: .7, padding: 12 }}>{t.truncated}</div>}
     </>;
   }
 
-  const current = isFolderView(view) ? view.place : "trash" in view ? "trash" : null;
+  const current: Tab | null = isFolderView(view) ? view.place : "trash" in view ? "trash" : "shots" in view ? "shots" : null;
   const tabs = "editor" in view || "viewer" in view ? null
     : <Focusable ref={tabBar} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {PLACES.map(key => {
@@ -305,6 +375,9 @@ function FileTreePage() {
           borderBottom: current === key ? "2px solid #1a9fff" : "2px solid transparent" }}
           onClick={() => go({ place: key, path: [] })}><Icon /> {t.places[key]}</DialogButton>;
       })}
+      <DialogButton style={{ ...smallButton, opacity: current === "shots" ? 1 : .75,
+        borderBottom: current === "shots" ? "2px solid #1a9fff" : "2px solid transparent" }}
+        onClick={() => go({ shots: true })}><FaCamera /> {t.shots.tab}</DialogButton>
       <DialogButton style={{ ...smallButton, opacity: current === "trash" ? 1 : .75,
         borderBottom: current === "trash" ? "2px solid #1a9fff" : "2px solid transparent" }}
         onClick={() => go({ trash: true })}><FaTrash /> {t.trash}</DialogButton>
@@ -319,7 +392,7 @@ function FileTreePage() {
     const step = event.detail.button === BUMPER_LEFT ? -1 : event.detail.button === BUMPER_RIGHT ? 1 : 0;
     if (!step || !current) return;
     const next = TABS[(TABS.indexOf(current) + step + TABS.length) % TABS.length];
-    go(next === "trash" ? { trash: true } : { place: next, path: [] });
+    go(next === "trash" ? { trash: true } : next === "shots" ? { shots: true } : { place: next, path: [] });
     (tabBar.current?.children[TABS.indexOf(next)] as HTMLElement | undefined)?.focus();
   };
   return <div style={{ marginTop: 40, height: "calc(100% - 40px)", overflowY: "auto", padding: "8px 24px 40px",
@@ -360,6 +433,11 @@ function Panel() {
       </PanelSectionRow>;
     })}
     <PanelSectionRow>
+      <ButtonItem layout="below" onClick={() => openView({ shots: true })}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10 }}><FaCamera /> {t.shots.tab}</span>
+      </ButtonItem>
+    </PanelSectionRow>
+    <PanelSectionRow>
       <ButtonItem layout="below" onClick={() => openView({ trash: true })}
         description={places ? t.trashCount(places.trash) : undefined}>
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}><FaTrash /> {t.trash}</span>
@@ -382,7 +460,9 @@ function transferToast(kind: TransferKind, state: string, finished: number, item
   } else if (state === "cancelled") {
     toaster.toast({ title: t.transfer.cancelled[kind], body: t.transfer.cancelledBody(finished, items) });
   } else {
-    toaster.toast({ title: t.transfer.failed[kind](errorName || single || t.item(items)), body: errorText(error, errorName) });
+    // An extraction is named after its archive; the error text names the entry that failed.
+    const what = kind === "extract" ? single || errorName : errorName || single;
+    toaster.toast({ title: t.transfer.failed[kind](what || t.item(items)), body: errorText(error, errorName) });
   }
 }
 

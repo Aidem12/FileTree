@@ -13,6 +13,12 @@ never touches system files.
 - **Views**: list, details, and small, medium or large icons (with thumbnails for pictures).
   Each folder remembers its view.
 - Copy, move, rename and create folders. Select several items with the controller.
+- **Order and search**: by name, date or size (Downloads starts with the newest), and a search that
+  filters the current folder.
+- **Extract** ZIP, RAR, 7z and TAR (gzip, bzip2, xz, Zstandard) archives next to themselves.
+- **Properties**: total size and number of files and folders, also for several items.
+- **Steam screenshots** tab, read only: screenshots by game, full-screen viewer, and **Copy to
+  Pictures** (one, a selection or all of a game) into `Pictures/Steam Screenshots/<game>`.
 - **Text editor** for `txt`, `ini`, `cfg`, `json`, `log`, `md` and similar files: edit line by line
   with the on-screen keyboard, keep writing with Enter, insert, duplicate or delete lines, find,
   undo, and create new text files.
@@ -40,7 +46,7 @@ No Desktop Mode or terminal needed.
 | Y or ☰ | Options: copy, move, rename, move to Trash; in the editor, line options |
 | X | Select or unselect the item |
 | B | Up one folder, or close the editor / viewer; at the top it asks before leaving FileTree |
-| L1 / R1 | Switch between Downloads, Documents, Pictures, Music and Trash; in the viewer, previous / next picture |
+| L1 / R1 | Switch between Downloads, Documents, Pictures, Music, Screenshots and Trash; in the viewer, previous / next picture |
 
 To copy or move, pick **Copy** or **Move**, open the destination folder and press **Paste here**.
 
@@ -62,6 +68,14 @@ To copy or move, pick **Copy** or **Move**, open the destination folder and pres
   overwrite a file another program changed meanwhile, keeps unsaved changes if you leave, and does not
   open binary files or files over 2 MB.
 - Thumbnails are kept in the plugin's own data folder, never next to your pictures.
+- Extracting checks every entry first: an archive with an entry that tries to write outside the folder
+  (absolute paths or `..`, the "zip slip" trick) is refused and nothing is written. Free space is
+  checked before and while extracting. Everything goes to a hidden temporary folder that is removed
+  if anything fails or you cancel. Links are only created if they point inside the extracted folder,
+  never followed while writing; devices, pipes and setuid bits are never created. Password-protected
+  archives are not opened. A single file or folder is placed directly; otherwise a folder named after
+  the archive is created. Nothing is overwritten.
+- Steam screenshots are never changed or deleted: only copied. Copying again only adds new ones.
 - AppImages only run after you confirm a warning, every time. FileTree checks that the file really is
   a Linux program, gives only its owner the execute permission, and Steam runs it as you, never as
   administrator: it can change files in your home folder, but not SteamOS. Programs that ask for a

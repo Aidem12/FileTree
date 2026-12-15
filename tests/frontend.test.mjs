@@ -60,6 +60,26 @@ test("transfer toasts in English", () => {
   ]);
 });
 
+test("extraction toasts name the archive", () => {
+  const english = session("english", (finished) => {
+    finished("extract", "done", 1, 1, "Downloads/mod", "", "", "mod.zip");
+    finished("extract", "failed", 0, 1, "Downloads", "no_space", "roms.7z", "roms.7z");
+  });
+  assert.deepEqual(english, [
+    { title: "mod.zip extracted", body: "To Downloads/mod" },
+    { title: "Could not extract roms.7z", body: "Not enough free space (FileTree keeps 512 MB free)." },
+  ]);
+  const spanish = session("spanish", (finished) => {
+    finished("extract", "done", 1, 1, "Downloads/mod", "", "", "mod.zip");
+    finished("extract", "failed", 0, 1, "Downloads", "unsafe_archive", "data", "evil.zip");
+  });
+  assert.deepEqual(spanish, [
+    { title: "mod.zip descomprimido", body: "A Downloads/mod" },
+    { title: "No se pudo descomprimir evil.zip",
+      body: "Un elemento (data) intenta escribir fuera de la carpeta. Por seguridad no se extrajo nada." },
+  ]);
+});
+
 test("transfer toasts follow the Steam language", () => {
   const shown = session("latam", (finished) => {
     finished("move", "done", 2, 2, "Documents/Notas", "", "", "");

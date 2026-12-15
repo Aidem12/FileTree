@@ -1,5 +1,5 @@
 import { callable } from "@decky/api";
-import type { PlaceKey } from "./i18n";
+import type { PlaceKey, SortKey } from "./i18n";
 
 export type Kind = "folder" | "file" | "link" | "other";
 export type Entry = { name: string; kind: Kind; size: number | null; modified: number };
@@ -8,10 +8,10 @@ export type Listing = {
   free: number; total: number;
 };
 export type Failure = { error: string; name: string };
-export type TransferKind = "copy" | "move";
+export type TransferKind = "copy" | "move" | "extract";
 export type Transfer = {
   kind: TransferKind; state: "running" | "done" | "cancelled" | "failed"; total: number; done: number;
-  items: number; finished: number; current: string; error: string | null; error_name: string;
+  items: number; finished: number; current: string; error: string | null; error_name: string; result?: string;
 };
 export type TrashEntry = {
   name: string; kind: Kind; original: string; from: string; deleted: string; restorable: boolean;
@@ -19,7 +19,13 @@ export type TrashEntry = {
 export type TrashListing = { entries: TrashEntry[]; size: number };
 export type Places = { places: { key: PlaceKey; folder: string }[]; busy: boolean; trash: number };
 export type ViewMode = "list" | "details" | "small" | "medium" | "large";
-export type Settings = { views: Record<PlaceKey, ViewMode> };
+export type Settings = { views: Record<PlaceKey, ViewMode>; sorts: Record<PlaceKey, SortKey> };
+export type Properties = {
+  size: number; files: number; folders: number; links: number; partial: boolean; modified?: number;
+  kind?: "file" | "folder" | "link";
+};
+export type ShotGame = { app: string; count: number; size: number; latest: number };
+export type Shot = { id: string; name: string; size: number; modified: number };
 export type Program = { path: string; folder: string; title: string; key: string; shortcut: number | null };
 export type Folder = { place: PlaceKey; path: string[] };
 export type FileRef = Folder & { name: string };
@@ -47,6 +53,15 @@ export const readText = callable<[PlaceKey, string[], string], TextFile | Failur
 export const writeText = callable<
   [PlaceKey, string[], string, string[], TextFormat, string | null], { version: string; size: number } | Failure>(
   "write_text");
+export const setSort = callable<[PlaceKey, SortKey], Settings | Failure>("set_sort");
+export const getProperties = callable<[PlaceKey, string[], string[]], Properties | Failure>("get_properties");
+export const startExtract = callable<[PlaceKey, string[], string], Transfer | Failure>("start_extract");
+export const listScreenshotGames = callable<[], { games: ShotGame[] } | Failure>("list_screenshot_games");
+export const listScreenshots = callable<[string], { app: string; shots: Shot[] } | Failure>("list_screenshots");
+export const readScreenshot = callable<[string, string, boolean], { url: string; size: number } | Failure>(
+  "read_screenshot");
+export const copyScreenshots = callable<[string, string[] | null, string, string], Transfer | Failure>(
+  "copy_screenshots");
 export const prepareProgram = callable<[PlaceKey, string[], string], Program | Failure>("prepare_program");
 export const rememberShortcut = callable<[string, number], { ok: boolean } | Failure>("remember_shortcut");
 export const readImage = callable<[PlaceKey, string[], string], { url: string; size: number } | Failure>("read_image");
