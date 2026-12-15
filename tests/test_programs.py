@@ -10,7 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.fileops import FileError  # noqa: E402
-from backend.programs import LOG_LINES, prepare, program_title, read_log, slug, write_launcher  # noqa: E402
+from backend.programs import (  # noqa: E402
+    LOG_LINES, prepare, program_title, read_log, slug, write_compat, write_launcher,
+)
 
 ELF = b"\x7fELF" + b"\0" * 60
 
@@ -86,7 +88,7 @@ class LauncherTests(unittest.TestCase):
         '#!/bin/sh\n'
         'while [ $# -gt 0 ]; do\n'
         '  case "$1" in\n'
-        '    -E) export "$2"; shift 2 ;;\n'
+        '    -E) echo "$2" >> "$(dirname "$0")/passed-env"; export "$2"; shift 2 ;;\n'
         '    --working-directory=*) cd "${1#*=}" || exit 1; shift ;;\n'
         '    -*) shift ;;\n'
         '    *) break ;;\n'
@@ -190,6 +192,24 @@ class LauncherTests(unittest.TestCase):
         subprocess.run([launcher], env={"PATH": "/nonexistent"}, timeout=30, stderr=subprocess.DEVNULL)
         log = read_log(str(self.logs), "tool")
         self.assertEqual((log["code"], log["lines"][-1]), (0, "path starts /usr/local/bin"))
+
+    def test_container_paths_are_not_passed_outside(self):
+        program = self.program('[ -n "$OUTSIDE" ] || kill -SYS $$\necho fine\n')
+        self.assertEqual(self.run_launcher(program, self.fake_systemd_run(), SteamGameId="7",
+                                           VK_ICD_FILENAMES="/usr/lib/pressure-vessel/overrides/x.json",
+                                           PRESSURE_VESSEL_RUNTIME="sniper", HOST_LIB="/run/host/usr/lib"), 0)
+        passed = (self.root / "passed-env").read_text().splitlines()
+        self.assertIn("SteamGameId=7", passed)
+        self.assertFalse([line for line in passed if line.startswith(("VK_ICD", "PRESSURE_VESSEL", "HOST_LIB"))])
+
+    def test_the_chosen_compatibility_tool_is_in_the_log(self):
+        write_compat(str(self.logs), "tool", "legacy_runtime", ["proton_10", "legacy_runtime", "bad;$(x)"])
+        self.run_launcher(self.program("exit 0\n"))
+        self.assertEqual(read_log(str(self.logs), "tool")["lines"][0],
+                         "FileTree: Steam compatibility tool: legacy_runtime (available: proton_10, legacy_runtime, bad(x))")
+        for bad in (("", "x", []), ("tool", 5, []), ("tool", "x", "y"), ("tool", "x", [1]), ("tool", "x", ["a"] * 51)):
+            with self.assertRaises(FileError):
+                write_compat(str(self.logs), *bad)
 
     def test_bad_system_call_moves_on_to_the_next_way(self):
         program = self.program('[ -n "$OUTSIDE" ] || kill -SYS $$\necho fine\n')

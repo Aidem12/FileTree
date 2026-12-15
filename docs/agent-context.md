@@ -31,6 +31,12 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.5: ni `fusermount` ni `systemd-run` existían para el lanzador: Steam lo corría dentro de su
+  contenedor (pressure-vessel). Steam issue ValveSoftware/steam-for-linux#13736 (octubre de 2026) muestra
+  el mismo error de `fusermount` con AppImages; Valve sugiere la herramienta «Legacy Steam Runtime».
+  El panel la elige si está en `GetAvailableCompatTools`; el lanzador además usa `/run/host` si sigue
+  dentro del contenedor.
+
 - 0.4.4: el registro de la 0.4.3 mostró `NoNewPrivs: 1 Seccomp: 2` en los procesos de Steam y que su
   `PATH` no tenía `fusermount` ni `systemd-run` (no se intentó «outside»). El lanzador antepone las
   carpetas del sistema al `PATH`.

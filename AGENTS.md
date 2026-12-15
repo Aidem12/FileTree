@@ -53,6 +53,11 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
   and run through its `AppRun` with `APPIMAGE`/`APPDIR`. The way that worked is kept in `<slug>.how`.
   Electron sandbox failures are retried with `--no-sandbox`. The launcher puts `/usr/local/bin:/usr/bin:/bin`
   first in `PATH`: Steam's own `PATH` on the Deck had neither `fusermount` nor `systemd-run`.
+  Since the October 2026 Steam client, non-Steam Linux shortcuts on the default tool run inside a
+  pressure-vessel container (no FUSE, `NoNewPrivs`, seccomp). The panel sets the shortcut's compatibility
+  tool to the one named "legacy" (`GetAvailableCompatTools`) and writes the choice to `<slug>.compat`,
+  shown in the log. Inside the container the launcher reaches SteamOS's `systemd-run` under `/run/host`
+  through the host's `ld-linux`, and does not pass container paths (`pressure-vessel`, `/run/host`).
   Shortcuts made by Open are temporary (`settings.temporary`) and the panel removes them from Steam
   when the program closes (and leftovers when it loads); Add to Steam keeps them (`settings.shortcuts`); the panel shows that log when the program closes quickly or with an error.
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.

@@ -2,7 +2,7 @@ import { ConfirmModal, Navigation, Router, showModal } from "@decky/ui";
 import { useEffect, useRef } from "react";
 import {
   FileRef, Program, ProgramLog, finishedProgram, forgetShortcut, getSettings, isFailure, prepareProgram, programLog,
-  rememberShortcut, settle,
+  rememberCompatTool, rememberShortcut, settle,
 } from "./api";
 import { errorText, strings } from "./i18n";
 
@@ -13,6 +13,7 @@ type SteamApps = {
   SetShortcutExe(appId: number, exe: string): void;
   SetShortcutStartDir(appId: number, dir: string): void;
   SpecifyCompatTool?(appId: number, tool: string): void;
+  GetAvailableCompatTools?(appId: number): Promise<{ strToolName: string; strDisplayName: string }[]>;
   RemoveShortcut?(appId: number): void;
   RunGame(gameId: string, unknown: string, launchSource: number, unknown2: number): void;
 };
@@ -34,6 +35,28 @@ function gameId(appId: number): string {
   const known = steamWindow().appStore?.GetAppOverviewByAppID(appId)?.m_gameid;
   // Non-Steam shortcuts: app id in the high 32 bits, type "shortcut" (0x02000000) in the low bits.
   return known || ((BigInt(appId) << BigInt(32)) | BigInt(0x02000000)).toString();
+}
+
+/**
+ * AppImages are Linux programs: never through Proton. Since the October 2026 Steam client, the default
+ * runs non-Steam Linux programs in a container where FUSE (and some system calls) are not available;
+ * "Legacy Steam Runtime" runs them on SteamOS itself, as before. The choice goes to the program's log.
+ */
+async function chooseCompatTool(apps: SteamApps, appId: number, key: string) {
+  let tools: { strToolName: string; strDisplayName: string }[] = [];
+  try {
+    tools = (await apps.GetAvailableCompatTools?.(appId)) ?? [];
+  } catch {
+    tools = [];
+  }
+  const legacy = tools.find(tool => /legacy/i.test(tool.strToolName) || /legacy/i.test(tool.strDisplayName));
+  const chosen = legacy?.strToolName ?? "";
+  try {
+    apps.SpecifyCompatTool?.(appId, chosen);
+  } catch {
+    // Steam keeps its own choice; the launcher still tries the other ways.
+  }
+  await settle(rememberCompatTool(key, chosen, tools.map(tool => tool.strToolName)));
 }
 
 /** Adds the program to Steam (one shortcut per program, reused by new versions) and maybe runs it. */
@@ -60,8 +83,7 @@ async function openInSteam(program: Program, run: boolean): Promise<string | nul
     apps.SetShortcutName(appId, program.title);
     apps.SetShortcutExe(appId, exe);
     apps.SetShortcutStartDir(appId, folder);
-    // AppImages are Linux programs: never through Proton.
-    if (created) apps.SpecifyCompatTool?.(appId, "");
+    await chooseCompatTool(apps, appId, program.key);
     if (run) {
       // Gives Steam time to store the new shortcut (or its new launcher) before running it.
       await wait(created ? 600 : 300);

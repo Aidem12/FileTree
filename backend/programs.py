@@ -69,6 +69,7 @@ folder=@FOLDER@
 log=@LOG@
 copy=@COPY@
 how=@HOW@
+compat=@COMPAT@
 systemd_run=@SYSTEMD_RUN@
 # Steam's PATH can miss the system folders (fusermount, systemd-run): SteamOS's own programs first.
 PATH="/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
@@ -76,6 +77,7 @@ export PATH
 start=$(date +%s)
 note() { echo "FileTree: $*" >> "$log"; }
 printf '%s\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
+[ -f "$compat" ] && note "$(head -c 600 "$compat")"
 if ! cd "$folder" 2>> "$log" || [ ! -f "$program" ]; then
   note "the program is no longer in its folder"
   note "exit 1 after 0 s"
@@ -126,23 +128,48 @@ run() {
   fi
   # The same environment (display, Steam's game id for gamescope), without the limits of Steam's processes.
   for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
-    case "$name" in _|PWD|OLDPWD|SHLVL|INVOCATION_ID|JOURNAL_STREAM|NOTIFY_SOCKET) continue ;; esac
+    case "$name" in _|PWD|OLDPWD|SHLVL|INVOCATION_ID|JOURNAL_STREAM|NOTIFY_SOCKET|PRESSURE_VESSEL_*|container) continue ;; esac
     value=$(printenv "$name") || continue
+    # Paths that only exist inside Steam's container (its graphics drivers, its runtime).
+    case "$value" in *pressure-vessel*|*/run/host*) continue ;; esac
     # systemd refuses values with a line break.
     case "$value" in *"
 "*) continue ;; esac
     set -- -E "$name=$value" "$@"
   done
   unit="filetree-$$-$(date +%s)"
-  "$systemd_run" --user --quiet --collect --wait --pipe --unit="$unit" --working-directory="$folder" \
+  $runner --user --quiet --collect --wait --pipe --unit="$unit" --working-directory="$folder" \
     "$@" < /dev/null >> "$log" 2>&1 &
   child=$!
   # "Exit game" in Steam stops the launcher: stop the program too.
-  trap 'systemctl --user stop "$unit" 2> /dev/null; exit 143' TERM INT HUP
+  trap '$stopper --user stop "$unit" 2> /dev/null; exit 143' TERM INT HUP
   wait "$child"
   code=$?
   trap - TERM INT HUP
 }
+
+# host program [arguments]: SteamOS's own program, from inside Steam's container (pressure-vessel),
+# where SteamOS is under /run/host and its programs need SteamOS's own libraries.
+host() {
+  bin=/run/host/usr/bin/$1
+  shift
+  for loader in /run/host/usr/lib/ld-linux-x86-64.so.2 /run/host/usr/lib64/ld-linux-x86-64.so.2 /run/host/lib64/ld-linux-x86-64.so.2; do
+    if [ -e "$loader" ]; then
+      "$loader" --library-path /run/host/usr/lib:/run/host/usr/lib/systemd "$bin" "$@"
+      return
+    fi
+  done
+  return 127
+}
+if command -v "$systemd_run" > /dev/null; then
+  runner=$systemd_run
+  stopper=systemctl
+elif [ -e /run/host/usr/bin/systemd-run ] && host systemd-run --version > /dev/null 2>&1; then
+  runner="host systemd-run"
+  stopper="host systemctl"
+else
+  runner=
+fi
 
 # Failed quickly because of how Steam starts programs, not because of the program itself.
 blocked() {
@@ -163,7 +190,7 @@ for next in "$first" "mount steam" "mount outside" "copy steam" "copy outside"; 
   case "$tried" in *"[$next]"*) continue ;; esac
   tried="$tried[$next]"
   set -- $next
-  if [ "$2" = outside ] && ! command -v "$systemd_run" > /dev/null; then
+  if [ "$2" = outside ] && [ -z "$runner" ]; then
     [ -n "$missing" ] || note "systemd-run was not found: it cannot be opened outside Steam's limits"
     missing=1
     continue
@@ -181,7 +208,9 @@ for next in "$first" "mount steam" "mount outside" "copy steam" "copy outside"; 
   blocked || break
   if [ -z "$reported" ]; then
     reported=1
-    note "Steam limits this program ($(grep -h -e '^NoNewPrivs' -e '^Seccomp:' /proc/self/status | tr -s ' \t\n' ' '))"
+    inside=
+    [ -d /run/host ] && inside=", inside its container"
+    note "Steam limits this program ($(grep -h -e '^NoNewPrivs' -e '^Seccomp:' /proc/self/status | tr -s ' \t\n' ' ')$inside)"
   fi
 done
 if [ -n "$way" ] && [ "$way" != "mount steam" ] && ! blocked; then
@@ -214,9 +243,9 @@ def write_launcher(directory, program, systemd_run="systemd-run"):
     os.makedirs(directory, mode=0o700, exist_ok=True)
     base = os.path.join(directory, slug(program["key"]))
     values = {"PROGRAM": program["path"], "FOLDER": program["folder"], "LOG": base + ".log",
-              "COPY": base + ".app", "HOW": base + ".how", "SYSTEMD_RUN": systemd_run}
+              "COPY": base + ".app", "HOW": base + ".how", "COMPAT": base + ".compat", "SYSTEMD_RUN": systemd_run}
     # One pass, so a path that contains "@LOG@" is never replaced again.
-    script = re.sub(r"@(PROGRAM|FOLDER|LOG|COPY|HOW|SYSTEMD_RUN)@", lambda match: shlex.quote(values[match[1]]),
+    script = re.sub(r"@(PROGRAM|FOLDER|LOG|COPY|HOW|COMPAT|SYSTEMD_RUN)@", lambda match: shlex.quote(values[match[1]]),
                     LAUNCHER)
     temporary = f"{base}.sh.{os.getpid()}.tmp"
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o700)
@@ -227,6 +256,26 @@ def write_launcher(directory, program, systemd_run="systemd-run"):
         os.close(descriptor)
     os.replace(temporary, base + ".sh")
     return base + ".sh"
+
+
+def write_compat(directory, key, chosen, tools):
+    """Which Steam compatibility tool the panel chose for the program, for its log."""
+    if (type(key) is not str or not 0 < len(key) <= 200 or type(chosen) is not str or len(chosen) > 100
+            or type(tools) is not list or len(tools) > 50
+            or any(type(tool) is not str or len(tool) > 100 for tool in tools)):
+        raise FileError("not_allowed")
+    clean = lambda text: re.sub(r"[^A-Za-z0-9 _.()-]", "", text)  # noqa: E731
+    line = f"Steam compatibility tool: {clean(chosen) or 'default'} (available: {', '.join(map(clean, tools)) or 'none'})"
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    path = os.path.join(directory, slug(key) + ".compat")
+    temporary = f"{path}.{os.getpid()}.tmp"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(descriptor, (line + "\n").encode())
+    finally:
+        os.close(descriptor)
+    os.replace(temporary, path)
+    return {"ok": True}
 
 
 def read_log(directory, key):

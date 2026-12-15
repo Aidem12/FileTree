@@ -10,7 +10,9 @@ from backend.fileops import FileError, Folders, Transfer, create_folder, listing
 from backend import settings as prefs
 from backend.images import Thumbnails, read_image
 from backend.places import PLACES, resolve_places
-from backend.programs import is_appimage, prepare as prepare_program, program_title, read_log, write_launcher
+from backend.programs import (
+    is_appimage, prepare as prepare_program, program_title, read_log, write_compat, write_launcher,
+)
 from backend.properties import properties
 from backend.screenshots import Screenshots, safe_folder_name
 from backend.textfile import create_text_file, read_text, write_text
@@ -176,6 +178,9 @@ class Plugin:
         while len(stored) > prefs.MAX_SHORTCUTS:
             stored.pop(next(iter(stored)))
         return await self._safely(lambda: (prefs.save(self.settings_path, self.settings), {"ok": True})[1])
+
+    async def remember_compat_tool(self, key, chosen, tools):
+        return await self._safely(write_compat, self.programs, key, chosen, tools)
 
     async def forget_shortcut(self, app_id):
         """The panel removed a temporary shortcut from Steam. Shortcuts kept on purpose stay."""

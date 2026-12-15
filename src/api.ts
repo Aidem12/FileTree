@@ -76,7 +76,9 @@ export const copyScreenshots = callable<[string, string[] | null, string, string
   "copy_screenshots");
 export const prepareProgram = callable<[PlaceKey, string[], string], Program | Failure>("prepare_program");
 export const rememberShortcut = callable<[string, number, boolean], { ok: boolean } | Failure>("remember_shortcut");
-export const forgetShortcut = callable<[number], { ok: boolean } | Failure>("forget_shortcut");
+export const rememberCompatTool = callable<[string, string, string[]], { ok: boolean } | Failure>(
+  "remember_compat_tool");
+export const forgetShortcut =callable<[number], { ok: boolean } | Failure>("forget_shortcut");
 export const programLog = callable<[string], ProgramLog | Failure>("program_log");
 export const finishedProgram = callable<
   [number], { key: string; temporary: boolean; log: ProgramLog | null } | { none: true } | Failure>("finished_program");
