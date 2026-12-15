@@ -56,13 +56,20 @@ def prepare(path):
 
 # Steam runs this script instead of the AppImage itself: it removes what Steam's environment
 # breaks in AppImages and keeps what the program printed, so the panel can show why it closed.
+# Programs Steam starts can be limited (no FUSE mount, some system calls refused: "Bad system call").
+# When a way of opening fails for one of those reasons the next one is tried, and the one that worked
+# is remembered for that version:
+#   mount  / steam:   the AppImage itself, as Steam started it;
+#   mount  / outside: started by the user's own service manager (systemd-run --user), like Desktop Mode;
+#   copy   / ...:     an extracted copy of the AppImage (no FUSE needed), in both places.
 LAUNCHER = r"""#!/bin/sh
 # Written by FileTree: opens one AppImage from Steam and keeps what it printed.
 program=@PROGRAM@
 folder=@FOLDER@
 log=@LOG@
-# Extracted copy, used when FUSE (mounting the AppImage) does not work from Steam.
 copy=@COPY@
+how=@HOW@
+systemd_run=@SYSTEMD_RUN@
 start=$(date +%s)
 note() { echo "FileTree: $*" >> "$log"; }
 printf '%s\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
@@ -79,51 +86,113 @@ if [ -n "$DISPLAY" ]; then
   export QT_QPA_PLATFORM=xcb GDK_BACKEND=x11
 fi
 stamp=$(stat -c %s-%Y "$program")
-mode=mount
-[ -x "$copy/$stamp/AppRun" ] && mode=copy
 
-launch() {
-  if [ "$mode" = copy ]; then
-    APPIMAGE="$program" APPDIR="$copy/$stamp" ARGV0="$program" OWD="$folder" "$copy/$stamp/AppRun" "$@"
-  else
-    "$program" "$@"
-  fi < /dev/null >> "$log" 2>&1
+extracted=
+extract() {
+  [ -x "$copy/$stamp/AppRun" ] && return 0
+  [ -z "$extracted" ] || return 1
+  extracted=failed
+  note "extracting a copy of the AppImage"
+  rm -rf "$copy"
+  if mkdir -p "$copy/part" && (cd "$copy/part" && LD_PRELOAD= "$program" --appimage-extract < /dev/null > /dev/null 2>> "$log") \
+      && [ -x "$copy/part/squashfs-root/AppRun" ] && mv "$copy/part/squashfs-root" "$copy/$stamp"; then
+    rm -rf "$copy/part"
+    return 0
+  fi
+  rm -rf "$copy"
+  note "it could not be extracted"
+  return 1
 }
 
-if [ "$mode" = copy ]; then
-  note "running the extracted copy (FUSE did not work for this version)"
-else
-  launch
-  code=$?
-  if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 10 ] && grep -qi fuse "$log"; then
-    note "FUSE did not work ($(grep -h NoNewPrivs /proc/self/status | tr -s ' \t' ' ')), extracting a copy"
-    rm -rf "$copy"
-    if mkdir -p "$copy/part" && (cd "$copy/part" && LD_PRELOAD= "$program" --appimage-extract < /dev/null > /dev/null 2>> "$log") \
-        && [ -x "$copy/part/squashfs-root/AppRun" ] && mv "$copy/part/squashfs-root" "$copy/$stamp"; then
-      rm -rf "$copy/part"
-      mode=copy
-    else
-      rm -rf "$copy"
-      note "it could not be extracted"
-    fi
+# run mount|copy steam|outside [arguments]: sets code.
+run() {
+  kind=$1
+  place=$2
+  shift 2
+  if [ "$kind" = copy ]; then
+    export APPIMAGE="$program" APPDIR="$copy/$stamp" ARGV0="$program" OWD="$folder"
+    set -- "$copy/$stamp/AppRun" "$@"
+  else
+    unset APPIMAGE APPDIR ARGV0 OWD
+    set -- "$program" "$@"
   fi
-fi
-[ "$mode" = copy ] && { launch; code=$?; }
-# Electron programs whose browser sandbox cannot start outside Desktop Mode.
-if [ "$code" -ne 0 ] && grep -q "SUID sandbox helper" "$log"; then
-  note "its browser sandbox cannot start here, opening it with --no-sandbox"
-  launch --no-sandbox
+  if [ "$place" = steam ]; then
+    "$@" < /dev/null >> "$log" 2>&1
+    code=$?
+    return
+  fi
+  # The same environment (display, Steam's game id for gamescope), without the limits of Steam's processes.
+  for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
+    case "$name" in _|PWD|OLDPWD|SHLVL|INVOCATION_ID|JOURNAL_STREAM|NOTIFY_SOCKET) continue ;; esac
+    value=$(printenv "$name") || continue
+    # systemd refuses values with a line break.
+    case "$value" in *"
+"*) continue ;; esac
+    set -- -E "$name=$value" "$@"
+  done
+  unit="filetree-$$-$(date +%s)"
+  "$systemd_run" --user --quiet --collect --wait --pipe --unit="$unit" --working-directory="$folder" \
+    "$@" < /dev/null >> "$log" 2>&1 &
+  child=$!
+  # "Exit game" in Steam stops the launcher: stop the program too.
+  trap 'systemctl --user stop "$unit" 2> /dev/null; exit 143' TERM INT HUP
+  wait "$child"
   code=$?
+  trap - TERM INT HUP
+}
+
+# Failed quickly because of how Steam starts programs, not because of the program itself.
+blocked() {
+  [ "$code" -ne 0 ] && [ $(( $(date +%s) - began )) -lt 15 ] || return 1
+  [ "$code" -eq 159 ] || tail -n 40 "$log" | grep -qi -e "fuse" -e "Bad system call"
+}
+
+remembered=$(cat "$how" 2> /dev/null)
+case "$remembered" in
+  "$stamp "*) first=${remembered#* } ;;
+  *) first= ;;
+esac
+tried=
+way=
+reported=
+for next in "$first" "mount steam" "mount outside" "copy steam" "copy outside"; do
+  [ -n "$next" ] || continue
+  case "$tried" in *"[$next]"*) continue ;; esac
+  tried="$tried[$next]"
+  set -- $next
+  if [ "$2" = outside ] && ! command -v "$systemd_run" > /dev/null; then continue; fi
+  if [ "$1" = copy ] && ! extract; then continue; fi
+  [ -z "$way" ] && [ "$next" = "mount steam" ] || note "opening it: $next"
+  way=$next
+  began=$(date +%s)
+  run "$1" "$2"
+  # Electron programs whose browser sandbox cannot start here.
+  if [ "$code" -ne 0 ] && [ $(( $(date +%s) - began )) -lt 15 ] && tail -n 40 "$log" | grep -q "SUID sandbox helper"; then
+    note "its browser sandbox cannot start here, opening it with --no-sandbox"
+    run "$1" "$2" --no-sandbox
+  fi
+  blocked || break
+  if [ -z "$reported" ]; then
+    reported=1
+    note "Steam limits this program ($(grep -h -e '^NoNewPrivs' -e '^Seccomp:' /proc/self/status | tr -s ' \t\n' ' '))"
+  fi
+done
+if [ -n "$way" ] && [ "$way" != "mount steam" ] && ! blocked; then
+  [ "$way" = "$first" ] || echo "$stamp $way" > "$how"
+else
+  rm -f "$how"
 fi
 note "exit $code after $(( $(date +%s) - start )) s"
 exit "$code"
 """
 LOG_TAIL = 16 * 1024
-LOG_LINES = 20
+LOG_LINES = 30
 LINE_WIDTH = 200
 EXIT_LINE = re.compile(r"^FileTree: exit (\d+) after (\d+) s$")
 # Colours and cursor moves of terminal programs, and other control characters.
 ESCAPES = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]|[\x00-\x08\x0b-\x1f\x7f]")
+# Steam preloads its overlay for 32 and 64-bit programs: the loader complains about the other one.
+NOISE = re.compile(r"cannot be preloaded \(wrong ELF class")
 ADMIN = re.compile(r"\b(sudo|pkexec|polkit|password|contraseña)\b", re.IGNORECASE)
 
 
@@ -133,13 +202,15 @@ def slug(key):
     return f"{readable}-{hashlib.sha256(key.encode()).hexdigest()[:10]}"
 
 
-def write_launcher(directory, program):
+def write_launcher(directory, program, systemd_run="systemd-run"):
     """Write (or refresh) the program's launcher; returns its path for the Steam shortcut."""
     os.makedirs(directory, mode=0o700, exist_ok=True)
     base = os.path.join(directory, slug(program["key"]))
-    values = {"PROGRAM": program["path"], "FOLDER": program["folder"], "LOG": base + ".log", "COPY": base + ".app"}
+    values = {"PROGRAM": program["path"], "FOLDER": program["folder"], "LOG": base + ".log",
+              "COPY": base + ".app", "HOW": base + ".how", "SYSTEMD_RUN": systemd_run}
     # One pass, so a path that contains "@LOG@" is never replaced again.
-    script = re.sub(r"@(PROGRAM|FOLDER|LOG|COPY)@", lambda match: shlex.quote(values[match[1]]), LAUNCHER)
+    script = re.sub(r"@(PROGRAM|FOLDER|LOG|COPY|HOW|SYSTEMD_RUN)@", lambda match: shlex.quote(values[match[1]]),
+                    LAUNCHER)
     temporary = f"{base}.sh.{os.getpid()}.tmp"
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o700)
     try:
@@ -173,6 +244,6 @@ def read_log(directory, key):
         lines.pop()
     # The first two lines are FileTree's own header (date and program).
     started = lines[0][len("FileTree "):] if lines and lines[0].startswith("FileTree ") and size <= LOG_TAIL else None
-    output = [line for line in (lines[2:] if started else lines) if line.strip()]
+    output = [line for line in (lines[2:] if started else lines) if line.strip() and not NOISE.search(line)]
     return {"code": code, "seconds": seconds, "started": started, "lines": output[-LOG_LINES:],
             "cut": len(output) > LOG_LINES or size > LOG_TAIL, "admin": any(ADMIN.search(line) for line in output)}

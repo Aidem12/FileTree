@@ -31,6 +31,11 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.3: la copia extraída de LongshotLauncher murió con `Bad system call (core dumped)`, código 159
+  (SIGSYS): los procesos que lanza Steam tienen límites. El lanzador prueba ahora a abrirlo con
+  `systemd-run --user` (fuera de esos límites, como en el modo escritorio), montado y como copia.
+  Sin confirmar en la Deck que gamescope muestre la ventana de un programa lanzado así.
+
 - 0.4.2: el registro de la 0.4.1 mostró «Cannot mount AppImage, please check your FUSE setup» al
   abrirlo desde Steam, y `APPIMAGE_EXTRACT_AND_RUN=1` terminó con código 127 sin mensaje. Ahora el
   lanzador extrae una copia con `--appimage-extract` y ejecuta su `AppRun`. El otro AppImage sí abrió.
@@ -45,6 +50,9 @@
   En WSL no hay `bsdtar` (y no se instaló nada): 7z/RAR/zst se probaron con un `bsdtar` simulado.
 
 ## Pendiente de validar en una Steam Deck
+
+- 0.4.3: qué forma funciona para LongshotLauncher («opening it: ...» en el registro) y que su ventana
+  se vea en el modo juego cuando se abre con `systemd-run`; que «Salir del juego» lo cierre.
 
 - 0.4.2: que la copia extraída de LongshotLauncher abra; que el acceso temporal se borre al cerrar
   (`RemoveShortcut`) y que la vuelta desde su página funcione (`Navigation.NavigateBack`).

@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.fileops import FileError  # noqa: E402
-from backend.programs import prepare, program_title, read_log, slug, write_launcher  # noqa: E402
+from backend.programs import LOG_LINES, prepare, program_title, read_log, slug, write_launcher  # noqa: E402
 
 ELF = b"\x7fELF" + b"\0" * 60
 
@@ -81,14 +81,35 @@ class LauncherTests(unittest.TestCase):
         path.chmod(0o755)
         return {"path": str(path), "folder": str(self.folder), "title": "Tool", "key": "tool"}
 
-    def run_launcher(self, program, **env):
-        launcher = write_launcher(str(self.logs), program)
+    # Stands in for systemd-run: starts the command with OUTSIDE=1, as if outside Steam's limits.
+    FAKE_SYSTEMD_RUN = (
+        '#!/bin/sh\n'
+        'while [ $# -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        '    -E) export "$2"; shift 2 ;;\n'
+        '    --working-directory=*) cd "${1#*=}" || exit 1; shift ;;\n'
+        '    -*) shift ;;\n'
+        '    *) break ;;\n'
+        '  esac\n'
+        'done\n'
+        'OUTSIDE=1 exec "$@"\n')
+
+    def fake_systemd_run(self):
+        path = self.root / "systemd-run"
+        path.write_text(self.FAKE_SYSTEMD_RUN)
+        path.chmod(0o755)
+        return str(path)
+
+    def run_launcher(self, program, systemd_run="/nonexistent/systemd-run", **env):
+        launcher = write_launcher(str(self.logs), program, systemd_run)
         self.assertEqual(stat.S_IMODE(os.stat(launcher).st_mode), 0o700)
         environment = {"PATH": os.environ["PATH"], "LD_LIBRARY_PATH": "/steam/runtime", **env}
-        return subprocess.run([launcher], env=environment, timeout=30).returncode
+        return subprocess.run([launcher], env=environment, timeout=30, stderr=subprocess.DEVNULL).returncode
 
     def test_keeps_the_output_and_how_it_ended(self):
-        program = self.program('echo "starting in $(pwd)"\nprintf "\\033[31mred\\033[0m\\n" >&2\nexit 3\n')
+        program = self.program('echo "starting in $(pwd)"\nprintf "\\033[31mred\\033[0m\\n" >&2\n'
+                               'echo "ERROR: ld.so: object \'x/gameoverlayrenderer.so\' from LD_PRELOAD cannot be '
+                               'preloaded (wrong ELF class: ELFCLASS32): ignored." >&2\nexit 3\n')
         self.assertEqual(self.run_launcher(program), 3)
         log = read_log(str(self.logs), "tool")
         self.assertEqual(log["code"], 3)
@@ -123,11 +144,12 @@ class LauncherTests(unittest.TestCase):
         log = read_log(str(self.logs), "tool")
         self.assertEqual(log["code"], 0)
         self.assertEqual(log["lines"][-1], f"copy {copy / stamp} {program['path']}")
-        self.assertTrue(any(line.startswith("FileTree: FUSE did not work") for line in log["lines"]))
+        self.assertTrue(any(line.startswith("FileTree: Steam limits this program") for line in log["lines"]))
+        self.assertIn("FileTree: opening it: copy steam", log["lines"])
         # The next time it goes straight to the copy.
         self.assertEqual(self.run_launcher(program), 0)
         lines = read_log(str(self.logs), "tool")["lines"]
-        self.assertEqual(lines[0], "FileTree: running the extracted copy (FUSE did not work for this version)")
+        self.assertEqual(lines[0], "FileTree: opening it: copy steam")
         self.assertFalse(any("Cannot mount" in line for line in lines))
         # A new version (other size) tries FUSE again and replaces the old copy.
         Path(program["path"]).write_text("#!/bin/sh\n" + self.NO_FUSE + "\n")
@@ -141,6 +163,32 @@ class LauncherTests(unittest.TestCase):
         log = read_log(str(self.logs), "tool")
         self.assertEqual(log["lines"][-1], "FileTree: it could not be extracted")
         self.assertFalse((self.logs / (slug("tool") + ".app")).exists())
+
+    def test_opens_it_outside_steams_limits_when_fuse_fails_there(self):
+        program = self.program('[ -n "$OUTSIDE" ] || { echo "Cannot mount AppImage, please check your FUSE setup."; exit 127; }\n'
+                               'echo "outside in $(pwd) game $SteamGameId"\n')
+        systemd_run = self.fake_systemd_run()
+        self.assertEqual(self.run_launcher(program, systemd_run, SteamGameId="123"), 0)
+        log = read_log(str(self.logs), "tool")
+        self.assertEqual(log["code"], 0)
+        self.assertEqual(log["lines"][-1], f"outside in {self.folder} game 123")
+        self.assertIn("FileTree: opening it: mount outside", log["lines"])
+        self.assertFalse((self.logs / (slug("tool") + ".app")).exists())
+        # Remembered for this version.
+        self.assertEqual(self.run_launcher(program, systemd_run), 0)
+        self.assertEqual(read_log(str(self.logs), "tool")["lines"][0], "FileTree: opening it: mount outside")
+
+    def test_bad_system_call_moves_on_to_the_next_way(self):
+        program = self.program('[ -n "$OUTSIDE" ] || kill -SYS $$\necho fine\n')
+        self.assertEqual(self.run_launcher(program, self.fake_systemd_run()), 0)
+        log = read_log(str(self.logs), "tool")
+        self.assertEqual((log["code"], log["lines"][-1]), (0, "fine"))
+
+    def test_a_program_that_fails_by_itself_is_not_retried(self):
+        program = self.program('echo "real error"\nexit 2\n')
+        self.assertEqual(self.run_launcher(program, self.fake_systemd_run()), 2)
+        self.assertEqual(read_log(str(self.logs), "tool")["lines"], ["real error"])
+        self.assertFalse((self.logs / (slug("tool") + ".how")).exists())
 
     def test_electron_sandbox_is_retried_without_it(self):
         program = self.program('case "$*" in *--no-sandbox*) echo opened; exit 0;; esac\n'
@@ -157,7 +205,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(log["code"], 1)
         self.assertTrue(log["cut"])
         self.assertTrue(log["admin"])
-        self.assertEqual(len(log["lines"]), 20)
+        self.assertEqual(len(log["lines"]), LOG_LINES)
         self.assertEqual(log["lines"][-1], "[sudo] password for deck:")
 
     def test_no_log_before_the_first_run(self):
