@@ -24,8 +24,9 @@ never touches system files.
   undo, and create new text files.
 - **Image viewer**: full screen, L1 / R1 for the previous / next picture.
 - **AppImage programs** (installers, updaters, emulator tools): A opens them through Steam after a
-  warning about what they can and cannot do. Each program gets one entry in your Steam library,
-  reused by its new versions; **Add to Steam** only adds it. If a program closes by itself, FileTree
+  warning about what they can and cannot do. The Steam entry used to open it is removed when it
+  closes; **Add to Steam** keeps one in your library, reused by its new versions. When an AppImage
+  cannot be mounted from Gaming Mode (FUSE), FileTree extracts a copy once and runs that. If a program closes by itself, FileTree
   shows what it printed (also in its menu: **What it showed**).
 - **Trash**: deleted items can be restored. It is the same Trash as Dolphin's in Desktop Mode.
 - Progress bar for copies and moves, with cancel, and a notification when they finish.

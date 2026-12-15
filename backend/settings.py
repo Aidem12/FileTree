@@ -22,10 +22,12 @@ def load(path):
     views = dict(DEFAULT_VIEWS)
     sorts = dict(DEFAULT_SORTS)
     shortcuts = {}
+    temporary = {}
+    result = {"views": views, "sorts": sorts, "shortcuts": shortcuts, "temporary": temporary}
     try:
         data = json.loads(Path(path).read_text(encoding="utf8"))
     except (OSError, ValueError):
-        return {"views": views, "sorts": sorts, "shortcuts": shortcuts}
+        return result
     data = data if isinstance(data, dict) else {}
     stored = data.get("views")
     if isinstance(stored, dict):
@@ -33,12 +35,14 @@ def load(path):
     stored = data.get("sorts")
     if isinstance(stored, dict):
         sorts.update({key: value for key, value in stored.items() if key in PLACES and value in SORTS})
-    # Steam shortcut of each AppImage program (by name without version), so new versions reuse it.
-    stored = data.get("shortcuts")
-    if isinstance(stored, dict):
-        shortcuts.update({key: value for key, value in list(stored.items())[:MAX_SHORTCUTS]
-                          if valid_shortcut(key, value)})
-    return {"views": views, "sorts": sorts, "shortcuts": shortcuts}
+    # Steam shortcut of each AppImage program (by name without version), so new versions reuse it:
+    # "shortcuts" were added to the library on purpose, "temporary" ones only exist while the program runs.
+    for name, target in (("shortcuts", shortcuts), ("temporary", temporary)):
+        stored = data.get(name)
+        if isinstance(stored, dict):
+            target.update({key: value for key, value in list(stored.items())[:MAX_SHORTCUTS]
+                           if valid_shortcut(key, value)})
+    return result
 
 
 def save(path, settings):

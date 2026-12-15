@@ -19,7 +19,11 @@ export type TrashEntry = {
 export type TrashListing = { entries: TrashEntry[]; size: number };
 export type Places = { places: { key: PlaceKey; folder: string }[]; busy: boolean; trash: number };
 export type ViewMode = "list" | "details" | "small" | "medium" | "large";
-export type Settings = { views: Record<PlaceKey, ViewMode>; sorts: Record<PlaceKey, SortKey> };
+export type Settings = {
+  views: Record<PlaceKey, ViewMode>; sorts: Record<PlaceKey, SortKey>;
+  /** AppImage shortcuts that only exist while the program runs: program key -> Steam app id. */
+  temporary: Record<string, number>;
+};
 export type Properties = {
   size: number; files: number; folders: number; links: number; partial: boolean; modified?: number;
   kind?: "file" | "folder" | "link";
@@ -28,6 +32,8 @@ export type ShotGame = { app: string; count: number; size: number; latest: numbe
 export type Shot = { id: string; name: string; size: number; modified: number };
 export type Program = {
   path: string; folder: string; title: string; key: string; shortcut: number | null; launcher: string;
+  /** The shortcut was added to the library on purpose (not removed when the program closes). */
+  kept: boolean;
 };
 /** What an AppImage printed the last time; code null: still open, or closed from Steam. */
 export type ProgramLog = {
@@ -69,10 +75,11 @@ export const readScreenshot = callable<[string, string, boolean], { url: string;
 export const copyScreenshots = callable<[string, string[] | null, string, string], Transfer | Failure>(
   "copy_screenshots");
 export const prepareProgram = callable<[PlaceKey, string[], string], Program | Failure>("prepare_program");
-export const rememberShortcut = callable<[string, number], { ok: boolean } | Failure>("remember_shortcut");
+export const rememberShortcut = callable<[string, number, boolean], { ok: boolean } | Failure>("remember_shortcut");
+export const forgetShortcut = callable<[number], { ok: boolean } | Failure>("forget_shortcut");
 export const programLog = callable<[string], ProgramLog | Failure>("program_log");
-export const finishedProgram = callable<[number], (ProgramLog & { title: string }) | { none: true } | Failure>(
-  "finished_program");
+export const finishedProgram = callable<
+  [number], { key: string; temporary: boolean; log: ProgramLog | null } | { none: true } | Failure>("finished_program");
 export const readImage = callable<[PlaceKey, string[], string], { url: string; size: number } | Failure>("read_image");
 export const getThumbnail = callable<[PlaceKey, string[], string], { url: string | null } | Failure>("get_thumbnail");
 export const storeThumbnail = callable<[PlaceKey, string[], string, string], { ok: boolean } | Failure>(

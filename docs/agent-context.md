@@ -31,6 +31,11 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.2: el registro de la 0.4.1 mostró «Cannot mount AppImage, please check your FUSE setup» al
+  abrirlo desde Steam, y `APPIMAGE_EXTRACT_AND_RUN=1` terminó con código 127 sin mensaje. Ahora el
+  lanzador extrae una copia con `--appimage-extract` y ejecuta su `AppRun`. El otro AppImage sí abrió.
+  El dueño pidió que el acceso de Steam creado al abrir se borre al cerrar el programa.
+
 - 0.4.1: en la Deck, dos AppImage abiertos por Steam cargaban y se cerraban sin ventana. Causa sin
   confirmar; ahora Steam abre un lanzador que quita `LD_LIBRARY_PATH` del runtime de Steam, fuerza X11,
   reintenta sin FUSE y guarda la salida; el panel la muestra al cerrarse. Leer ese registro antes de
@@ -40,6 +45,9 @@
   En WSL no hay `bsdtar` (y no se instaló nada): 7z/RAR/zst se probaron con un `bsdtar` simulado.
 
 ## Pendiente de validar en una Steam Deck
+
+- 0.4.2: que la copia extraída de LongshotLauncher abra; que el acceso temporal se borre al cerrar
+  (`RemoveShortcut`) y que la vuelta desde su página funcione (`Navigation.NavigateBack`).
 
 - 0.4.1: si los AppImage ya se muestran con el lanzador y, si no, qué dice el aviso «se cerró»
   (`RegisterForAppLifetimeNotifications` con el app id del acceso directo).

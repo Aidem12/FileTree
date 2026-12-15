@@ -103,13 +103,51 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.run_launcher(program, DISPLAY=":0", WAYLAND_DISPLAY="gamescope-0"), 0)
         self.assertEqual(read_log(str(self.logs), "tool")["lines"], ["lib= wl= qt=xcb"])
 
-    def test_runs_it_extracted_when_fuse_is_missing(self):
-        program = self.program('if [ -z "$APPIMAGE_EXTRACT_AND_RUN" ]; then echo "fuse: device not found"; exit 127; fi\n'
-                               'echo extracted\n')
-        self.assertEqual(self.run_launcher(program), 0)
+    # Stands in for an AppImage whose FUSE mount fails, like on the Deck from Gaming Mode.
+    NO_FUSE = (
+        'if [ "$1" = --appimage-extract ]; then\n'
+        '  [ -z "$LD_PRELOAD" ] || exit 9\n'
+        '  mkdir -p squashfs-root\n'
+        '  printf \'#!/bin/sh\\necho "copy $APPDIR $APPIMAGE $*"\\nexit 0\\n\' > squashfs-root/AppRun\n'
+        '  chmod +x squashfs-root/AppRun\n'
+        '  exit 0\n'
+        'fi\n'
+        'echo "Cannot mount AppImage, please check your FUSE setup."\n'
+        'exit 127\n')
+
+    def test_extracts_a_copy_when_fuse_does_not_work_and_reuses_it(self):
+        program = self.program(self.NO_FUSE)
+        self.assertEqual(self.run_launcher(program, LD_PRELOAD="/nonexistent/overlay.so"), 0)
+        copy = self.logs / (slug("tool") + ".app")
+        stamp = next(copy.iterdir()).name
         log = read_log(str(self.logs), "tool")
         self.assertEqual(log["code"], 0)
-        self.assertEqual(log["lines"][-1], "extracted")
+        self.assertEqual(log["lines"][-1], f"copy {copy / stamp} {program['path']}")
+        self.assertTrue(any(line.startswith("FileTree: FUSE did not work") for line in log["lines"]))
+        # The next time it goes straight to the copy.
+        self.assertEqual(self.run_launcher(program), 0)
+        lines = read_log(str(self.logs), "tool")["lines"]
+        self.assertEqual(lines[0], "FileTree: running the extracted copy (FUSE did not work for this version)")
+        self.assertFalse(any("Cannot mount" in line for line in lines))
+        # A new version (other size) tries FUSE again and replaces the old copy.
+        Path(program["path"]).write_text("#!/bin/sh\n" + self.NO_FUSE + "\n")
+        self.assertEqual(self.run_launcher(program), 0)
+        self.assertEqual(len(list(copy.iterdir())), 1)
+        self.assertNotEqual(next(copy.iterdir()).name, stamp)
+
+    def test_reports_when_it_cannot_be_extracted(self):
+        program = self.program('echo "Cannot mount AppImage, please check your FUSE setup."\nexit 127\n')
+        self.assertEqual(self.run_launcher(program), 127)
+        log = read_log(str(self.logs), "tool")
+        self.assertEqual(log["lines"][-1], "FileTree: it could not be extracted")
+        self.assertFalse((self.logs / (slug("tool") + ".app")).exists())
+
+    def test_electron_sandbox_is_retried_without_it(self):
+        program = self.program('case "$*" in *--no-sandbox*) echo opened; exit 0;; esac\n'
+                               'echo "The SUID sandbox helper binary was found, but is not configured correctly."\n'
+                               'exit 133\n')
+        self.assertEqual(self.run_launcher(program), 0)
+        self.assertEqual(read_log(str(self.logs), "tool")["lines"][-1], "opened")
 
     def test_long_output_and_password_prompts(self):
         program = self.program('i=0\nwhile [ $i -lt 3000 ]; do echo "line $i"; i=$((i+1)); done\n'
@@ -176,12 +214,33 @@ class ShortcutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(program["path"], Path(program["launcher"]).read_text())
         self.assertEqual((await self.plugin.program_log("Tool-1.0.AppImage"))["error"], "no_log")
         await self.plugin.remember_shortcut("tool", 3000000002)
-        self.assertEqual(await self.plugin.finished_program(3000000002), {"none": True})
+        self.assertEqual(await self.plugin.finished_program(3000000002),
+                         {"key": "tool", "temporary": False, "log": None})
         Path(program["launcher"][:-3] + ".log").write_text("FileTree 2026-12-15 10:00:00\nx\nhello\nFileTree: exit 2 after 1 s\n")
         finished = await self.plugin.finished_program(3000000002)
-        self.assertEqual((finished["code"], finished["lines"], finished["title"]), (2, ["hello"], "tool"))
+        self.assertEqual((finished["log"]["code"], finished["log"]["lines"]), (2, ["hello"]))
         self.assertEqual((await self.plugin.program_log("Tool-1.0.AppImage"))["code"], 2)
         self.assertEqual(await self.plugin.finished_program(440), {"none": True})
+
+    async def test_opened_programs_get_a_temporary_shortcut(self):
+        self.assertEqual(await self.plugin.remember_shortcut("tool", 3000000003, False), {"ok": True})
+        program = await self.plugin.prepare_program("downloads", [], "Tool-1.1.AppImage")
+        self.assertEqual((program["shortcut"], program["kept"]), (3000000003, False))
+        self.assertTrue((await self.plugin.finished_program(3000000003))["temporary"])
+        # Only temporary shortcuts are forgotten, and they are remembered across restarts until then.
+        again = main.Plugin()
+        again._setup(str(self.home), str(self.home / "settings"), str(self.home / "data"))
+        self.assertEqual(again.settings["temporary"], {"tool": 3000000003})
+        self.assertEqual(await self.plugin.forget_shortcut(3000000003), {"ok": True})
+        self.assertEqual(await self.plugin.finished_program(3000000003), {"none": True})
+        # "Add to Steam" turns a temporary shortcut into a kept one, which is never forgotten.
+        await self.plugin.remember_shortcut("tool", 3000000004, False)
+        await self.plugin.remember_shortcut("tool", 3000000004, True)
+        self.assertEqual((self.plugin.settings["shortcuts"], self.plugin.settings["temporary"]),
+                         ({"tool": 3000000004}, {}))
+        self.assertEqual(await self.plugin.forget_shortcut(3000000004), {"ok": False})
+        self.assertTrue((await self.plugin.prepare_program("downloads", [], "Tool-1.0.AppImage"))["kept"])
+        self.assertEqual((await self.plugin.remember_shortcut("tool", 5, "yes"))["error"], "not_allowed")
 
 
 if __name__ == "__main__":

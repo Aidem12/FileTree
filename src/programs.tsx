@@ -1,7 +1,8 @@
-import { ConfirmModal, showModal } from "@decky/ui";
+import { ConfirmModal, Navigation, Router, showModal } from "@decky/ui";
 import { useEffect, useRef } from "react";
 import {
-  FileRef, Program, ProgramLog, finishedProgram, isFailure, prepareProgram, programLog, rememberShortcut, settle,
+  FileRef, Program, ProgramLog, finishedProgram, forgetShortcut, getSettings, isFailure, prepareProgram, programLog,
+  rememberShortcut, settle,
 } from "./api";
 import { errorText, strings } from "./i18n";
 
@@ -12,6 +13,7 @@ type SteamApps = {
   SetShortcutExe(appId: number, exe: string): void;
   SetShortcutStartDir(appId: number, dir: string): void;
   SpecifyCompatTool?(appId: number, tool: string): void;
+  RemoveShortcut?(appId: number): void;
   RunGame(gameId: string, unknown: string, launchSource: number, unknown2: number): void;
 };
 type SteamWindow = {
@@ -49,7 +51,10 @@ async function openInSteam(program: Program, run: boolean): Promise<string | nul
     if (created) {
       appId = await apps.AddShortcut(program.title, exe, folder, "");
       if (!appId) return "steam";
-      await settle(rememberShortcut(program.key, appId));
+      // Opened: only while it runs. Added: stays in the library.
+      await settle(rememberShortcut(program.key, appId, !run));
+    } else if (!run && !program.kept) {
+      await settle(rememberShortcut(program.key, appId, true));
     }
     // Also points an older shortcut of the same program at this version.
     apps.SetShortcutName(appId, program.title);
@@ -109,7 +114,42 @@ type GameSessions = {
   RegisterForAppLifetimeNotifications?(callback: (event: Lifetime) => void): { unregister?(): void } | undefined;
 };
 
-/** When an AppImage FileTree added closes by itself quickly or with an error, says what it printed. */
+const running = (appId: number) => {
+  try {
+    return Router.RunningApps?.some(app => Number(app.appid) === appId) ?? false;
+  } catch {
+    return false;
+  }
+};
+
+/** Removes a shortcut that was only for one run, leaving its library page first if it is open. */
+async function removeTemporary(appId: number) {
+  const apps = steamWindow().SteamClient?.Apps;
+  if (!apps?.RemoveShortcut || running(appId)) return;
+  try {
+    const path = Router.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.location?.pathname ?? "";
+    if (path.includes(`/library/app/${appId}`)) {
+      Navigation.NavigateBack();
+      await wait(300);
+    }
+    if (exists(appId)) apps.RemoveShortcut(appId);
+  } catch {
+    return;  // Kept as temporary: tried again when FileTree loads.
+  }
+  await settle(forgetShortcut(appId));
+}
+
+/** Temporary shortcuts left by a restart of Steam or of FileTree while a program was open. */
+async function removeLeftovers() {
+  const settings = await settle(getSettings());
+  if (!settings || isFailure(settings)) return;
+  for (const appId of Object.values(settings.temporary ?? {})) {
+    if (typeof appId === "number") await removeTemporary(appId);
+  }
+}
+
+/** When an AppImage FileTree opened closes: says what it printed if it closed by itself quickly or
+ * with an error, and removes its shortcut from Steam unless it was added to the library on purpose. */
 export function watchPrograms(): () => void {
   const sessions = (window as unknown as { SteamClient?: { GameSessions?: GameSessions } }).SteamClient?.GameSessions;
   let handle: { unregister?(): void } | undefined;
@@ -118,15 +158,19 @@ export function watchPrograms(): () => void {
       if (event.bRunning || !event.unAppID) return;
       void (async () => {
         await wait(500);  // The launcher writes its last line as it ends.
-        const log = await settle(finishedProgram(event.unAppID));
-        if (isFailure(log) || "none" in log || log.code === null) return;
-        if (log.code === 0 && (log.seconds ?? 0) >= QUICK_SECONDS) return;
-        showProgramLog(steamName(event.unAppID) || log.title, log);
+        const done = await settle(finishedProgram(event.unAppID));
+        if (!done || isFailure(done) || "none" in done) return;
+        const title = steamName(event.unAppID) || done.key;
+        if (done.temporary) await removeTemporary(event.unAppID);
+        const log = done.log;
+        if (!log || log.code === null || (log.code === 0 && (log.seconds ?? 0) >= QUICK_SECONDS)) return;
+        showProgramLog(title, log);
       })();
     });
   } catch {
     handle = undefined;
   }
+  void wait(5000).then(removeLeftovers).catch(() => undefined);
   return () => { try { handle?.unregister?.(); } catch { /* Steam is closing */ } };
 }
 

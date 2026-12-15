@@ -133,7 +133,9 @@ class Plugin:
     async def prepare_program(self, place, path, name):
         def work():
             program = prepare_program(self.folders.entry(place, path, name))
-            program["shortcut"] = self.settings["shortcuts"].get(program["key"])
+            kept = self.settings["shortcuts"].get(program["key"])
+            program["shortcut"] = kept or self.settings["temporary"].get(program["key"])
+            program["kept"] = kept is not None
             program["launcher"] = write_launcher(self.programs, program)
             return program
         return await self._safely(work)
@@ -144,24 +146,43 @@ class Plugin:
             return failure(FileError("not_program", name if isinstance(name, str) else ""))
         return await self._safely(read_log, self.programs, program_title(name).lower())
 
-    async def finished_program(self, app_id):
-        """Called when a Steam app stops: its log, if it is one of FileTree's AppImage shortcuts."""
+    def _shortcut_key(self, app_id):
         if isinstance(app_id, bool) or not isinstance(app_id, int):
-            return {"none": True}
-        key = next((key for key, value in self.settings["shortcuts"].items() if value == app_id), None)
+            return None, False
+        for temporary in (False, True):
+            stored = self.settings["temporary" if temporary else "shortcuts"]
+            key = next((key for key, value in stored.items() if value == app_id), None)
+            if key is not None:
+                return key, temporary
+        return None, False
+
+    async def finished_program(self, app_id):
+        """Called when a Steam app stops: if it is one of FileTree's AppImage shortcuts, its log and
+        whether the shortcut was only for this run (the panel then removes it from Steam)."""
+        key, temporary = self._shortcut_key(app_id)
         if key is None:
             return {"none": True}
-        result = await self._safely(read_log, self.programs, key)
-        return {"none": True} if "error" in result else {**result, "title": key}
+        log = await self._safely(read_log, self.programs, key)
+        return {"key": key, "temporary": temporary, "log": None if "error" in log else log}
 
-    async def remember_shortcut(self, key, app_id):
-        if not prefs.valid_shortcut(key, app_id):
+    async def remember_shortcut(self, key, app_id, kept=True):
+        """kept: added to the library on purpose; otherwise removed when the program closes."""
+        if not prefs.valid_shortcut(key, app_id) or not isinstance(kept, bool):
             return failure(FileError("not_allowed"))
-        shortcuts = self.settings["shortcuts"]
-        shortcuts.pop(key, None)
-        shortcuts[key] = app_id
-        while len(shortcuts) > prefs.MAX_SHORTCUTS:
-            shortcuts.pop(next(iter(shortcuts)))
+        self.settings["temporary"].pop(key, None)
+        self.settings["shortcuts"].pop(key, None)
+        stored = self.settings["shortcuts" if kept else "temporary"]
+        stored[key] = app_id
+        while len(stored) > prefs.MAX_SHORTCUTS:
+            stored.pop(next(iter(stored)))
+        return await self._safely(lambda: (prefs.save(self.settings_path, self.settings), {"ok": True})[1])
+
+    async def forget_shortcut(self, app_id):
+        """The panel removed a temporary shortcut from Steam. Shortcuts kept on purpose stay."""
+        key, temporary = self._shortcut_key(app_id)
+        if key is None or not temporary:
+            return {"ok": False}
+        self.settings["temporary"].pop(key)
         return await self._safely(lambda: (prefs.save(self.settings_path, self.settings), {"ok": True})[1])
 
     async def read_text(self, place, path, name):

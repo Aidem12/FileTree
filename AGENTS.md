@@ -46,8 +46,11 @@ Guide for agents (Claude, Codex, Copilot) working in this repository.
 - `backend/programs.py`: AppImage check (name, ELF header, not a link, not on a `noexec` drive),
   owner execute bit, and the program title without version or architecture. Steam runs a per-program
   launcher (`<runtime>/programs/<slug>.sh`, paths quoted with `shlex`) that unsets `LD_LIBRARY_PATH`,
-  prefers X11 in gamescope, retries with `APPIMAGE_EXTRACT_AND_RUN=1` when FUSE fails, and logs the
-  output and exit code; the panel shows that log when the program closes quickly or with an error.
+  prefers X11 in gamescope, and logs the output and exit code. When the FUSE mount fails it extracts
+  the AppImage once (`--appimage-extract`, without `LD_PRELOAD`) to `<slug>.app/<size>-<mtime>` and
+  runs its `AppRun` with `APPIMAGE`/`APPDIR`; Electron sandbox failures are retried with `--no-sandbox`.
+  Shortcuts made by Open are temporary (`settings.temporary`) and the panel removes them from Steam
+  when the program closes (and leftovers when it loads); Add to Steam keeps them (`settings.shortcuts`); the panel shows that log when the program closes quickly or with an error.
 - `src/index.tsx`: Quick Access panel, full-screen page on the `/filetree` route, menus and dialogs.
 - `src/api.ts`: backend calls and types. `src/kinds.ts`: icons and image/text extensions.
 - `src/views.tsx`: list, details and icon grids (rows of tiles), thumbnails made one at a time.

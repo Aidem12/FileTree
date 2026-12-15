@@ -56,15 +56,19 @@ def prepare(path):
 
 # Steam runs this script instead of the AppImage itself: it removes what Steam's environment
 # breaks in AppImages and keeps what the program printed, so the panel can show why it closed.
-LAUNCHER = """#!/bin/sh
+LAUNCHER = r"""#!/bin/sh
 # Written by FileTree: opens one AppImage from Steam and keeps what it printed.
-program={program}
-log={log}
+program=@PROGRAM@
+folder=@FOLDER@
+log=@LOG@
+# Extracted copy, used when FUSE (mounting the AppImage) does not work from Steam.
+copy=@COPY@
 start=$(date +%s)
-printf '%s\\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
-if ! cd {folder} 2>> "$log" || [ ! -f "$program" ]; then
-  echo "FileTree: the program is no longer in its folder" >> "$log"
-  echo "FileTree: exit 1 after 0 s" >> "$log"
+note() { echo "FileTree: $*" >> "$log"; }
+printf '%s\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
+if ! cd "$folder" 2>> "$log" || [ ! -f "$program" ]; then
+  note "the program is no longer in its folder"
+  note "exit 1 after 0 s"
   exit 1
 fi
 # Steam's own runtime libraries replace the ones the AppImage brings.
@@ -74,14 +78,44 @@ if [ -n "$DISPLAY" ]; then
   unset WAYLAND_DISPLAY
   export QT_QPA_PLATFORM=xcb GDK_BACKEND=x11
 fi
-"$program" < /dev/null >> "$log" 2>&1
-code=$?
-if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 10 ] && grep -qi fuse "$log"; then
-  echo "FileTree: FUSE is not available, running it extracted" >> "$log"
-  APPIMAGE_EXTRACT_AND_RUN=1 "$program" < /dev/null >> "$log" 2>&1
+stamp=$(stat -c %s-%Y "$program")
+mode=mount
+[ -x "$copy/$stamp/AppRun" ] && mode=copy
+
+launch() {
+  if [ "$mode" = copy ]; then
+    APPIMAGE="$program" APPDIR="$copy/$stamp" ARGV0="$program" OWD="$folder" "$copy/$stamp/AppRun" "$@"
+  else
+    "$program" "$@"
+  fi < /dev/null >> "$log" 2>&1
+}
+
+if [ "$mode" = copy ]; then
+  note "running the extracted copy (FUSE did not work for this version)"
+else
+  launch
+  code=$?
+  if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 10 ] && grep -qi fuse "$log"; then
+    note "FUSE did not work ($(grep -h NoNewPrivs /proc/self/status | tr -s ' \t' ' ')), extracting a copy"
+    rm -rf "$copy"
+    if mkdir -p "$copy/part" && (cd "$copy/part" && LD_PRELOAD= "$program" --appimage-extract < /dev/null > /dev/null 2>> "$log") \
+        && [ -x "$copy/part/squashfs-root/AppRun" ] && mv "$copy/part/squashfs-root" "$copy/$stamp"; then
+      rm -rf "$copy/part"
+      mode=copy
+    else
+      rm -rf "$copy"
+      note "it could not be extracted"
+    fi
+  fi
+fi
+[ "$mode" = copy ] && { launch; code=$?; }
+# Electron programs whose browser sandbox cannot start outside Desktop Mode.
+if [ "$code" -ne 0 ] && grep -q "SUID sandbox helper" "$log"; then
+  note "its browser sandbox cannot start here, opening it with --no-sandbox"
+  launch --no-sandbox
   code=$?
 fi
-echo "FileTree: exit $code after $(( $(date +%s) - start )) s" >> "$log"
+note "exit $code after $(( $(date +%s) - start )) s"
 exit "$code"
 """
 LOG_TAIL = 16 * 1024
@@ -103,8 +137,9 @@ def write_launcher(directory, program):
     """Write (or refresh) the program's launcher; returns its path for the Steam shortcut."""
     os.makedirs(directory, mode=0o700, exist_ok=True)
     base = os.path.join(directory, slug(program["key"]))
-    script = LAUNCHER.format(program=shlex.quote(program["path"]), folder=shlex.quote(program["folder"]),
-                             log=shlex.quote(base + ".log"))
+    values = {"PROGRAM": program["path"], "FOLDER": program["folder"], "LOG": base + ".log", "COPY": base + ".app"}
+    # One pass, so a path that contains "@LOG@" is never replaced again.
+    script = re.sub(r"@(PROGRAM|FOLDER|LOG|COPY)@", lambda match: shlex.quote(values[match[1]]), LAUNCHER)
     temporary = f"{base}.sh.{os.getpid()}.tmp"
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o700)
     try:
