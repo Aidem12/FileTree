@@ -70,6 +70,9 @@ log=@LOG@
 copy=@COPY@
 how=@HOW@
 systemd_run=@SYSTEMD_RUN@
+# Steam's PATH can miss the system folders (fusermount, systemd-run): SteamOS's own programs first.
+PATH="/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
+export PATH
 start=$(date +%s)
 note() { echo "FileTree: $*" >> "$log"; }
 printf '%s\n' "FileTree $(date '+%Y-%m-%d %H:%M:%S')" "$program" > "$log"
@@ -160,7 +163,11 @@ for next in "$first" "mount steam" "mount outside" "copy steam" "copy outside"; 
   case "$tried" in *"[$next]"*) continue ;; esac
   tried="$tried[$next]"
   set -- $next
-  if [ "$2" = outside ] && ! command -v "$systemd_run" > /dev/null; then continue; fi
+  if [ "$2" = outside ] && ! command -v "$systemd_run" > /dev/null; then
+    [ -n "$missing" ] || note "systemd-run was not found: it cannot be opened outside Steam's limits"
+    missing=1
+    continue
+  fi
   if [ "$1" = copy ] && ! extract; then continue; fi
   [ -z "$way" ] && [ "$next" = "mount steam" ] || note "opening it: $next"
   way=$next

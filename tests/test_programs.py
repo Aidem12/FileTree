@@ -178,6 +178,19 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(self.run_launcher(program, systemd_run), 0)
         self.assertEqual(read_log(str(self.logs), "tool")["lines"][0], "FileTree: opening it: mount outside")
 
+    def test_finds_system_programs_when_steams_path_misses_them(self):
+        # Steam's PATH on the Deck had neither fusermount nor systemd-run.
+        tools = self.root / "bin"
+        tools.mkdir()
+        (tools / "systemd-run").write_text(self.FAKE_SYSTEMD_RUN)
+        (tools / "systemd-run").chmod(0o755)
+        program = self.program('[ -n "$OUTSIDE" ] || { echo "Cannot mount AppImage, please check your FUSE setup."; exit 127; }\n'
+                               'echo "path starts ${PATH%%:*}"\n')
+        launcher = write_launcher(str(self.logs), program, str(tools / "systemd-run"))
+        subprocess.run([launcher], env={"PATH": "/nonexistent"}, timeout=30, stderr=subprocess.DEVNULL)
+        log = read_log(str(self.logs), "tool")
+        self.assertEqual((log["code"], log["lines"][-1]), (0, "path starts /usr/local/bin"))
+
     def test_bad_system_call_moves_on_to_the_next_way(self):
         program = self.program('[ -n "$OUTSIDE" ] || kill -SYS $$\necho fine\n')
         self.assertEqual(self.run_launcher(program, self.fake_systemd_run()), 0)

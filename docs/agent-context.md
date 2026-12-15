@@ -31,6 +31,10 @@
   pide contraseña. Advertencia en cada apertura (pedido del dueño). Un acceso de Steam por programa
   (título sin versión) que se reapunta a la versión abierta.
 
+- 0.4.4: el registro de la 0.4.3 mostró `NoNewPrivs: 1 Seccomp: 2` en los procesos de Steam y que su
+  `PATH` no tenía `fusermount` ni `systemd-run` (no se intentó «outside»). El lanzador antepone las
+  carpetas del sistema al `PATH`.
+
 - 0.4.3: la copia extraída de LongshotLauncher murió con `Bad system call (core dumped)`, código 159
   (SIGSYS): los procesos que lanza Steam tienen límites. El lanzador prueba ahora a abrirlo con
   `systemd-run --user` (fuera de esos límites, como en el modo escritorio), montado y como copia.
