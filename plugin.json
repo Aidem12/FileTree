@@ -1,0 +1,13 @@
+{
+  "name": "FileTree",
+  "author": "Aidem12",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "utility",
+      "files"
+    ],
+    "description": "Browse, copy, move, rename and trash files in Downloads, Documents, Pictures and Music from Gaming Mode."
+  }
+}
